@@ -102,7 +102,11 @@ google-services.json
 *.snm
 *.vrb
 *.xdv
-docs/*.pdf
+
+# =============================================================
+#  MATERIAŁY LOKALNE (instrukcje API, specyfikacje — poza repo)
+# =============================================================
+docs/
 
 # =============================================================
 #  SYSTEM OPERACYJNY
