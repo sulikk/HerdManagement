@@ -22,6 +22,7 @@ import com.example.herdmanagementmobile.data.remote.dto.SyncChangesDto
 import com.example.herdmanagementmobile.data.remote.dto.TreatmentDto
 import com.example.herdmanagementmobile.data.remote.dto.toDomain
 import com.example.herdmanagementmobile.di.BaseUrl
+import com.example.herdmanagementmobile.domain.model.JarmarkPublication
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -240,13 +241,35 @@ class SyncPuller @Inject constructor(
             ?: return false
 
         val localId = liveLocalId(SyncContract.Entity.LISTING, dto.id) { listingDao.getById(it) }
-        val entity = ListingEntity.fromDomain(dto.toDomain()).copy(
+        val remote = ListingEntity.fromDomain(dto.toDomain()).copy(
             id = localId ?: 0L,
             animalId = animalLocalId,
         )
-        val newId = listingDao.insert(entity)
-        rememberMapping(SyncContract.Entity.LISTING, localId ?: newId, dto.id)
+        val existing = localId?.let { listingDao.getById(it) }
+        if (existing == null) {
+            val newId = listingDao.insert(remote)
+            rememberMapping(SyncContract.Entity.LISTING, localId ?: newId, dto.id)
+        } else {
+            // Aktualizacja zamiast REPLACE: REPLACE usuwa wiersz, a kaskada skasowałaby
+            // lokalne zapytania kupujących powiązane z ogłoszeniem.
+            listingDao.update(remote.withJarmark(mergeJarmark(existing, remote)))
+            rememberMapping(SyncContract.Entity.LISTING, localId, dto.id)
+        }
         return true
+    }
+
+    /**
+     * Ustala stan publikacji w jarmark.pl po pobraniu ogłoszenia z serwera.
+     *
+     * Publikację w portalu wykonuje urządzenie, a backend poznaje jej wynik z opóźnieniem.
+     * Brak stanu na serwerze przy stanie lokalnym oznacza wynik jeszcze niewysłany — wtedy
+     * obowiązuje stan lokalny. Klucz idempotencji nie opuszcza urządzenia, więc jest
+     * zachowywany, dopóki dotyczy tego samego ogłoszenia w portalu.
+     */
+    private fun mergeJarmark(local: ListingEntity, remote: ListingEntity): JarmarkPublication {
+        if (remote.jarmarkStatus == null && local.jarmarkStatus != null) return local.jarmark
+        val sameRemote = local.jarmarkListingId == remote.jarmarkListingId
+        return remote.jarmark.copy(idempotencyKey = local.jarmarkIdempotencyKey.takeIf { sameRemote })
     }
 
     /** Zapisuje zapytanie kupującego; zapytania powstają wyłącznie po stronie serwera. */

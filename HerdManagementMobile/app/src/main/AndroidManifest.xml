@@ -28,15 +28,30 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.HerdManagementMobile">
+        <!-- singleTask: powrót z logowania jarmark.pl (Custom Tabs) trafia do istniejącej
+             instancji przez onNewIntent i zamyka kartę przeglądarki nad nią. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.HerdManagementMobile">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Adres powrotu OAuth zarejestrowany w my.soft.house (zob. JarmarkConfig). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="oauth"
+                    android:path="/callback"
+                    android:scheme="com.example.herdmanagementmobile" />
             </intent-filter>
         </activity>
 

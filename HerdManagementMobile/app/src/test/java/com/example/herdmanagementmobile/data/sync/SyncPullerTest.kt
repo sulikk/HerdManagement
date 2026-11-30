@@ -8,6 +8,7 @@ import com.example.herdmanagementmobile.data.remote.dto.InquiryDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingDto
 import com.example.herdmanagementmobile.data.remote.dto.SyncChangesDto
 import com.example.herdmanagementmobile.data.remote.dto.TreatmentDto
+import com.example.herdmanagementmobile.domain.model.JarmarkStatus
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -219,6 +220,58 @@ class SyncPullerTest {
 
         assertEquals(1, fakes.listings.rows.size)
         assertEquals(ListingStatus.SOLD, fakes.listings.rows.values.first().status)
+    }
+
+    @Test
+    fun `zmiana ogloszenia aktualizuje wiersz zamiast go zastepowac`() = runBlocking {
+        // REPLACE w Room to usunięcie i wstawienie wiersza — kaskada skasowałaby zapytania.
+        val fakes = Fakes()
+        puller(fakes, changes(animals = listOf(animalDto), listings = listOf(listingDto))).pull()
+        puller(fakes, changes(listings = listOf(listingDto.copy(price = 7000.0)))).pull()
+
+        assertEquals(1, fakes.listings.inserts)
+        assertEquals(7000.0, fakes.listings.rows.values.first().price, 0.0)
+    }
+
+    @Test
+    fun `niewyslany stan jarmark nie jest nadpisany pustym stanem z serwera`() = runBlocking {
+        val fakes = Fakes()
+        puller(fakes, changes(animals = listOf(animalDto), listings = listOf(listingDto))).pull()
+        val local = fakes.listings.rows.values.first()
+        fakes.listings.rows[local.id] = local.copy(
+            jarmarkListingId = "jm-1",
+            jarmarkStatus = JarmarkStatus.SENDING,
+            jarmarkIdempotencyKey = "klucz-1",
+        )
+
+        puller(fakes, changes(listings = listOf(listingDto.copy(price = 7000.0)))).pull()
+
+        val merged = fakes.listings.rows.getValue(local.id)
+        assertEquals(7000.0, merged.price, 0.0)
+        assertEquals("jm-1", merged.jarmarkListingId)
+        assertEquals(JarmarkStatus.SENDING, merged.jarmarkStatus)
+        assertEquals("klucz-1", merged.jarmarkIdempotencyKey)
+    }
+
+    @Test
+    fun `stan jarmark z serwera wygrywa a lokalny klucz idempotencji zostaje`() = runBlocking {
+        val fakes = Fakes()
+        puller(fakes, changes(animals = listOf(animalDto), listings = listOf(listingDto))).pull()
+        val local = fakes.listings.rows.values.first()
+        fakes.listings.rows[local.id] = local.copy(
+            jarmarkListingId = "jm-1",
+            jarmarkStatus = JarmarkStatus.SENDING,
+            jarmarkIdempotencyKey = "klucz-1",
+        )
+
+        puller(
+            fakes,
+            changes(listings = listOf(listingDto.copy(jarmarkListingId = "jm-1", jarmarkStatus = "ACTIVE"))),
+        ).pull()
+
+        val merged = fakes.listings.rows.getValue(local.id)
+        assertEquals(JarmarkStatus.ACTIVE, merged.jarmarkStatus)
+        assertEquals("klucz-1", merged.jarmarkIdempotencyKey)
     }
 
     @Test

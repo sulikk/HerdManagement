@@ -48,20 +48,31 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkConfig
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkLoginState
 import com.example.herdmanagementmobile.domain.model.Animal
-import com.example.herdmanagementmobile.domain.model.Inquiry
+import com.example.herdmanagementmobile.domain.model.JarmarkPublication
+import com.example.herdmanagementmobile.domain.model.JarmarkStatus
 import com.example.herdmanagementmobile.domain.model.Listing
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import com.example.herdmanagementmobile.ui.common.SectionCard
 import com.example.herdmanagementmobile.ui.common.dayFormat
+import com.example.herdmanagementmobile.ui.common.openInBrowser
+import com.example.herdmanagementmobile.ui.common.openInCustomTab
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
 private val stamp: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
 /**
  * Karta ogłoszenia sprzedażowego. Prowadzi przez kolejne etapy: weryfikację danych
- * w rejestrze, publikację, obsługę zapytań i oznaczenie sprzedaży. Publikacja wymaga
- * wcześniejszej weryfikacji (wymagania F12 i F14).
+ * w rejestrze IRZplus, wystawienie w portalu jarmark.pl i oznaczenie sprzedaży. Publikacja
+ * wymaga wcześniejszej weryfikacji (wymagania F12 i F14) i odbywa się w portalu, a nie
+ * tylko w aplikacji.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,9 +83,13 @@ fun ListingDetailScreen(
     viewModel: ListingDetailViewModel = hiltViewModel(),
 ) {
     val detail by viewModel.detail.collectAsState()
-    val inquiries by viewModel.inquiries.collectAsState()
     val message by viewModel.message.collectAsState()
+    val jarmarkAccount by viewModel.jarmarkAccount.collectAsState()
+    val jarmarkMissing by viewModel.jarmarkMissing.collectAsState()
+    val jarmarkLogin by viewModel.jarmarkLogin.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var confirmPublish by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -83,6 +98,26 @@ fun ListingDetailScreen(
         message?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.dismissMessage()
+        }
+    }
+
+    LaunchedEffect(jarmarkLogin) {
+        val text = when (val login = jarmarkLogin) {
+            is JarmarkLoginState.Success -> "Połączono z jarmark.pl."
+            is JarmarkLoginState.Failed -> login.message
+            else -> null
+        }
+        if (text != null) {
+            viewModel.acknowledgeJarmarkLogin()
+            snackbarHostState.showSnackbar(text)
+        }
+    }
+
+    val connectJarmark: () -> Unit = {
+        scope.launch {
+            runCatching { viewModel.beginJarmarkLogin() }
+                .onSuccess { context.openInCustomTab(it) }
+                .onFailure { snackbarHostState.showSnackbar(it.message ?: "Nie można rozpocząć logowania.") }
         }
     }
 
@@ -134,16 +169,35 @@ fun ListingDetailScreen(
             VerificationSection(listing = current.listing, onVerify = viewModel::verify)
             ActionsSection(
                 listing = current.listing,
+                jarmarkConfigured = viewModel.jarmarkConfigured,
+                jarmarkConnected = jarmarkAccount != null,
+                jarmarkMissing = jarmarkMissing,
+                onConnect = connectJarmark,
+                onEdit = { onEdit(current.listing.animalId, current.listing.id) },
                 onPublishRequested = { confirmPublish = true },
                 onWithdraw = viewModel::withdraw,
                 onMarkSold = viewModel::markSold,
             )
-            InquiriesSection(inquiries = inquiries, status = current.listing.status)
+            // Stan w portalu ma znaczenie od chwili publikacji (albo gdy coś zostało po
+            // wcześniejszej — np. przyczyna niepowodzenia lub zdjęcie z portalu).
+            val jarmarkRelevant = current.listing.status == ListingStatus.PUBLISHED ||
+                current.listing.jarmark.status != null
+            if (viewModel.jarmarkConfigured && jarmarkRelevant) {
+                JarmarkSection(
+                    listing = current.listing,
+                    connected = jarmarkAccount != null,
+                    missing = jarmarkMissing,
+                    onConnect = connectJarmark,
+                    onPublish = viewModel::publishOnJarmark,
+                    onOpen = { id -> context.openInBrowser(JarmarkConfig.publicUrl(id)) },
+                )
+            }
         }
     }
 
     if (confirmPublish) {
         PublishDialog(
+            onJarmark = viewModel.jarmarkConfigured,
             onConfirm = {
                 confirmPublish = false
                 viewModel.publish()
@@ -156,7 +210,7 @@ fun ListingDetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Usunąć ogłoszenie?") },
-            text = { Text("Ogłoszenie i zapytania kupujących zostaną trwale usunięte.") },
+            text = { Text("Ogłoszenie zostanie trwale usunięte, także z portalu jarmark.pl.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -289,9 +343,19 @@ private fun VerificationSection(listing: Listing, onVerify: () -> Unit) {
     }
 }
 
+/**
+ * Kolejne kroki ogłoszenia. Przed publikacją pokazuje ścieżkę: potwierdzenie danych
+ * w IRZplus → połączenie konta jarmark.pl → komplet danych wymaganych przez portal.
+ * Publikacja jest możliwa dopiero po spełnieniu wszystkich warunków.
+ */
 @Composable
 private fun ActionsSection(
     listing: Listing,
+    jarmarkConfigured: Boolean,
+    jarmarkConnected: Boolean,
+    jarmarkMissing: List<String>,
+    onConnect: () -> Unit,
+    onEdit: () -> Unit,
     onPublishRequested: () -> Unit,
     onWithdraw: () -> Unit,
     onMarkSold: () -> Unit,
@@ -299,27 +363,58 @@ private fun ActionsSection(
     SectionCard(title = "Co dalej") {
         when (listing.status) {
             ListingStatus.DRAFT, ListingStatus.WITHDRAWN -> {
+                PublishStep(
+                    number = 1,
+                    done = listing.irzVerified,
+                    title = "Dane potwierdzone w IRZplus",
+                    hint = "Użyj przycisku „Sprawdź w IRZplus” powyżej.",
+                )
+                if (jarmarkConfigured) {
+                    PublishStep(
+                        number = 2,
+                        done = jarmarkConnected,
+                        title = "Konto jarmark.pl połączone",
+                        hint = "Ogłoszenie zostanie wystawione na Twoim koncie w portalu.",
+                    ) {
+                        OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
+                            Text("Połącz konto jarmark.pl")
+                        }
+                    }
+                    PublishStep(
+                        number = 3,
+                        done = jarmarkMissing.isEmpty(),
+                        title = "Komplet danych do portalu",
+                        hint = "Uzupełnij: ${jarmarkMissing.joinToString(", ")}.",
+                    ) {
+                        if (listing.isEditable) {
+                            OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
+                                Text("Uzupełnij ogłoszenie")
+                            }
+                        }
+                    }
+                }
+
+                val ready = listing.irzVerified &&
+                    (!jarmarkConfigured || (jarmarkConnected && jarmarkMissing.isEmpty()))
                 Button(
                     onClick = onPublishRequested,
-                    enabled = listing.irzVerified,
+                    enabled = ready,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Opublikuj ogłoszenie")
+                    Text(if (jarmarkConfigured) "Wystaw na jarmark.pl" else "Opublikuj ogłoszenie")
                 }
-                Text(
-                    text = if (listing.irzVerified) {
-                        "Po publikacji ogłoszenie będzie widoczne dla kupujących."
-                    } else {
-                        "Najpierw potwierdź dane w IRZplus — bez tego publikacja " +
-                            "nie jest możliwa."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (listing.irzVerified) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
-                )
+                if (ready) {
+                    Text(
+                        text = if (jarmarkConfigured) {
+                            "Ogłoszenie będzie publicznie widoczne w portalu jarmark.pl przez " +
+                                "${JarmarkConfig.TERM_DAYS} dni."
+                        } else {
+                            "Po publikacji ogłoszenie będzie widoczne dla kupujących."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             ListingStatus.PUBLISHED -> {
@@ -332,7 +427,8 @@ private fun ActionsSection(
                     }
                 }
                 Text(
-                    text = "Wycofanie zdejmuje ofertę z giełdy; możesz ją opublikować ponownie.",
+                    text = "Wycofanie lub sprzedaż zdejmuje ofertę z jarmark.pl; wycofaną " +
+                        "możesz wystawić ponownie.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -354,81 +450,188 @@ private fun ActionsSection(
     }
 }
 
+/** Jeden krok ścieżki publikacji: znacznik spełnienia, opis i — gdy niespełniony — działanie. */
+@Composable
+private fun PublishStep(
+    number: Int,
+    done: Boolean,
+    title: String,
+    hint: String,
+    action: @Composable () -> Unit = {},
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = if (done) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+            contentDescription = if (done) "Spełnione" else "Do zrobienia",
+            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(text = "$number. $title", style = MaterialTheme.typography.bodyMedium)
+            if (!done) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                action()
+            }
+        }
+    }
+}
+
 /** Okno potwierdzenia publikacji ogłoszenia (wymaganie F12). */
 @Composable
-private fun PublishDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun PublishDialog(
+    onJarmark: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Opublikować ogłoszenie?") },
+        title = { Text(if (onJarmark) "Wystawić w jarmark.pl?" else "Opublikować ogłoszenie?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Ogłoszenie stanie się widoczne dla kupujących i będzie można " +
-                        "wysyłać do niego zapytania.",
+                    if (onJarmark) {
+                        "Ogłoszenie zostanie opublikowane w portalu jarmark.pl i będzie " +
+                            "widoczne dla wszystkich kupujących."
+                    } else {
+                        "Ogłoszenie stanie się widoczne dla kupujących."
+                    },
                 )
                 Text(
-                    text = "Dane zostaną jeszcze raz sprawdzone w rejestrze IRZplus. " +
-                        "Jeśli sztuka została w międzyczasie rozliczona, publikacja " +
+                    text = "Tuż przed wysłaniem dane zostaną jeszcze raz sprawdzone w rejestrze " +
+                        "IRZplus. Jeśli sztuka została w międzyczasie rozliczona, publikacja " +
                         "nie dojdzie do skutku.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Opublikuj") } },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(if (onJarmark) "Wystaw" else "Opublikuj") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } },
     )
 }
 
+/**
+ * Stan ogłoszenia w portalu jarmark.pl: wystawienie, postęp wysyłki, przyczyna
+ * niepowodzenia i odnośnik do publicznej strony ogłoszenia.
+ */
 @Composable
-private fun InquiriesSection(inquiries: List<Inquiry>, status: ListingStatus) {
-    SectionCard(title = "Zapytania kupujących (${inquiries.size})") {
-        if (inquiries.isEmpty()) {
+private fun JarmarkSection(
+    listing: Listing,
+    connected: Boolean,
+    missing: List<String>,
+    onConnect: () -> Unit,
+    onPublish: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    val state = listing.jarmark
+    SectionCard(
+        title = "Portal jarmark.pl",
+        hint = "Ogłoszenie z aplikacji trafia do działu Zwierzęta gospodarskie portalu " +
+            "jarmark.pl. Wycofanie lub sprzedaż zdejmuje je z portalu automatycznie.",
+    ) {
+        JarmarkStatusLine(state)
+
+        state.message?.takeIf { it.isNotBlank() }?.let {
             Text(
-                text = when (status) {
-                    ListingStatus.PUBLISHED -> "Jeszcze nikt nie pytał o tę sztukę."
-                    else -> "Zapytania można wysyłać dopiero do opublikowanego ogłoszenia."
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = when (state.status) {
+                    JarmarkStatus.FAILED, JarmarkStatus.NEEDS_CHANGES -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            return@SectionCard
         }
 
-        inquiries.forEach { inquiry ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(text = inquiry.buyer, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            text = inquiry.createdAt.format(stamp),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+        when {
+            state.isLive -> {
+                state.expiresAt?.let {
+                    Text(
+                        text = "Widoczne do ${it.format(dayFormat)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.listingId?.let { id ->
+                    OutlinedButton(onClick = { onOpen(id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Zobacz na jarmark.pl")
                     }
-                    inquiry.contact?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(text = inquiry.message, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            Spacer(Modifier.size(8.dp))
+
+            state.isInProgress -> Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text(
+                    text = "Trwa komunikacja z portalem. Bez zasięgu operacja poczeka w kolejce.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+
+            state.status == JarmarkStatus.AWAITING_ENTITLEMENT -> Unit
+
+            listing.status != ListingStatus.PUBLISHED -> Text(
+                text = "Aby wystawić ogłoszenie ponownie, przejdź kroki w sekcji „Co dalej”.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            !connected -> {
+                Text(
+                    text = "Połącz konto jarmark.pl, aby wystawić ogłoszenie w portalu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
+                    Text("Połącz konto jarmark.pl")
+                }
+            }
+
+            missing.isNotEmpty() -> Text(
+                text = "Przed wystawieniem uzupełnij: ${missing.joinToString(", ")}.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+
+            else -> Button(onClick = onPublish, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    when (state.status) {
+                        JarmarkStatus.FAILED, JarmarkStatus.NEEDS_CHANGES, JarmarkStatus.DRAFT -> "Wyślij ponownie"
+                        else -> "Wystaw na jarmark.pl"
+                    },
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun JarmarkStatusLine(state: JarmarkPublication) {
+    val (label, color) = when (state.status) {
+        JarmarkStatus.ACTIVE -> "Opublikowane w portalu" to MaterialTheme.colorScheme.primary
+        JarmarkStatus.SENDING -> "Wysyłanie…" to MaterialTheme.colorScheme.onSurfaceVariant
+        JarmarkStatus.REMOVING -> "Zdejmowanie z portalu…" to MaterialTheme.colorScheme.onSurfaceVariant
+        JarmarkStatus.NEEDS_CHANGES -> "Wymaga poprawek" to MaterialTheme.colorScheme.error
+        JarmarkStatus.FAILED -> "Nie udało się wystawić" to MaterialTheme.colorScheme.error
+        JarmarkStatus.DRAFT -> "Szkic w portalu (niepublikowany)" to MaterialTheme.colorScheme.onSurfaceVariant
+        JarmarkStatus.AWAITING_ENTITLEMENT -> "Czeka na aktywację publikacji" to MaterialTheme.colorScheme.tertiary
+        JarmarkStatus.REMOVED -> "Zdjęte z portalu" to MaterialTheme.colorScheme.onSurfaceVariant
+        null -> "Niewystawione" to MaterialTheme.colorScheme.onSurfaceVariant
+        else -> state.status to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Text(text = label, style = MaterialTheme.typography.titleSmall, color = color)
+}
+

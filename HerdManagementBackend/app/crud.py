@@ -198,6 +198,17 @@ def set_listing_status(
     return listing
 
 
+def save_listing_jarmark(
+    db: Session, listing: models.Listing, data: schemas.JarmarkState
+) -> models.Listing:
+    """Zapisuje stan publikacji w jarmark.pl bez zmiany treści i odznaki IRZplus."""
+    for field_name, value in data.model_dump().items():
+        setattr(listing, field_name, value)
+    db.commit()
+    db.refresh(listing)
+    return listing
+
+
 def save_listing_verification(
     db: Session, listing: models.Listing, verified: bool, message: str | None
 ) -> models.Listing:

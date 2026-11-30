@@ -9,14 +9,15 @@ import com.example.herdmanagementmobile.domain.search.foldForSearch
 enum class ListingGroup(val label: String) {
     DRAFTS("Szkice"),
     PUBLISHED("Opublikowane"),
-    CLOSED("Zakończone"),
+    CLOSED("Sprzedane"),
     ;
 
     fun accepts(status: ListingStatus): Boolean = when (this) {
-        DRAFTS -> status == ListingStatus.DRAFT
+        // Wycofane ogłoszenie wraca do szkiców — można je poprawić i wystawić ponownie.
+        DRAFTS -> status == ListingStatus.DRAFT || status == ListingStatus.WITHDRAWN
         PUBLISHED -> status == ListingStatus.PUBLISHED
-        // Ogłoszenia sprzedane i wycofane tworzą wspólną grupę zamkniętych.
-        CLOSED -> status == ListingStatus.SOLD || status == ListingStatus.WITHDRAWN
+        // Zamknięte są wyłącznie ogłoszenia rozliczone sprzedażą.
+        CLOSED -> status == ListingStatus.SOLD
     }
 }
 

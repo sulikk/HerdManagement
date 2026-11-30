@@ -15,6 +15,10 @@ import javax.inject.Singleton
 data class FarmSettings(
     val producerNumber: String,
     val holdingNumber: String,
+    /** Lokalizacja podawana w ogłoszeniach, np. „gm. Sejny, woj. podlaskie”. */
+    val locationLabel: String = "",
+    /** Preferowany sposób kontaktu z kupującym; w jarmark.pl widoczny tylko dla portalu. */
+    val contactRoute: String = "",
 )
 
 private val Context.farmDataStore by preferencesDataStore(name = "farm_settings")
@@ -30,11 +34,15 @@ class FarmSettingsRepository @Inject constructor(
 ) {
     private val producerKey = stringPreferencesKey("producer_number")
     private val holdingKey = stringPreferencesKey("holding_number")
+    private val locationKey = stringPreferencesKey("location_label")
+    private val contactKey = stringPreferencesKey("contact_route")
 
     val settings: Flow<FarmSettings> = context.farmDataStore.data.map { prefs ->
         FarmSettings(
             producerNumber = prefs[producerKey] ?: DEFAULT_PRODUCER,
             holdingNumber = prefs[holdingKey] ?: DEFAULT_HOLDING,
+            locationLabel = prefs[locationKey].orEmpty(),
+            contactRoute = prefs[contactKey].orEmpty(),
         )
     }
 
@@ -44,6 +52,14 @@ class FarmSettingsRepository @Inject constructor(
         context.farmDataStore.edit { prefs ->
             prefs[producerKey] = producerNumber
             prefs[holdingKey] = holdingNumber
+        }
+    }
+
+    /** Zapisuje dane używane w ogłoszeniach sprzedażowych (jarmark.pl). */
+    suspend fun updateMarketplace(locationLabel: String, contactRoute: String) {
+        context.farmDataStore.edit { prefs ->
+            prefs[locationKey] = locationLabel
+            prefs[contactKey] = contactRoute
         }
     }
 

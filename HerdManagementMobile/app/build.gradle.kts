@@ -13,6 +13,14 @@ plugins {
     alias(libs.plugins.hilt)
 }
 
+/** Wartości z `local.properties` — pliku lokalnego, nieobjętego kontrolą wersji. */
+val localProperties: Properties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun localProperty(key: String): String = localProperties.getProperty(key)?.trim().orEmpty()
+
 /**
  * Wykrywa adres IPv4 komputera w sieci lokalnej, przez który wychodzi ruch do internetu.
  *
@@ -49,12 +57,7 @@ fun detectLanAddress(): String? {
  * 3. 10.0.2.2 — adres hosta widziany z emulatora, gdy komputer nie ma połączenia z siecią.
  */
 val herdBaseUrl: String = run {
-    val file = rootProject.file("local.properties")
-    val configured = if (file.exists()) {
-        Properties().apply { file.inputStream().use { load(it) } }.getProperty("herd.baseUrl")
-    } else {
-        null
-    }?.trim().orEmpty()
+    val configured = localProperty("herd.baseUrl")
     val value = when {
         configured.isNotEmpty() && !configured.equals("auto", ignoreCase = true) -> configured
         else -> detectLanAddress()?.let { "http://$it:8000/" } ?: "http://10.0.2.2:8000/"
@@ -79,6 +82,9 @@ android {
         vectorDrawables { useSupportLibrary = true }
 
         buildConfigField("String", "BASE_URL", "\"$herdBaseUrl\"")
+        // Identyfikator klienta OAuth jarmark.pl z rejestracji DCR. Nie jest sekretem, ale
+        // jest przypisany do instalacji dewelopera, dlatego trzymany poza repozytorium.
+        buildConfigField("String", "JARMARK_CLIENT_ID", "\"${localProperty("jarmark.clientId")}\"")
     }
 
     buildTypes {
@@ -148,6 +154,9 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization.converter)
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.kotlinx.serialization.json)
+
+    // Custom Tabs — logowanie OAuth do jarmark.pl w przeglądarce systemowej
+    implementation(libs.androidx.browser)
 
     // CameraX i ML Kit (skanowanie kolczyków)
     implementation(libs.androidx.camera.core)

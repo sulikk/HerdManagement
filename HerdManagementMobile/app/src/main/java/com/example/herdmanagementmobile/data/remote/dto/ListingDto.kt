@@ -1,6 +1,7 @@
 package com.example.herdmanagementmobile.data.remote.dto
 
 import com.example.herdmanagementmobile.domain.model.Inquiry
+import com.example.herdmanagementmobile.domain.model.JarmarkPublication
 import com.example.herdmanagementmobile.domain.model.Listing
 import com.example.herdmanagementmobile.domain.model.ListingDraft
 import com.example.herdmanagementmobile.domain.model.ListingStatus
@@ -21,6 +22,16 @@ data class ListingDto(
     @SerialName("irz_verified_at") val irzVerifiedAt: String? = null,
     @SerialName("irz_message") val irzMessage: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    val title: String? = null,
+    val purpose: String? = null,
+    @SerialName("health_documents") val healthDocuments: String? = null,
+    @SerialName("weight_kg") val weightKg: Double? = null,
+    @SerialName("jarmark_listing_id") val jarmarkListingId: String? = null,
+    @SerialName("jarmark_version") val jarmarkVersion: String? = null,
+    @SerialName("jarmark_status") val jarmarkStatus: String? = null,
+    @SerialName("jarmark_published_at") val jarmarkPublishedAt: String? = null,
+    @SerialName("jarmark_expires_at") val jarmarkExpiresAt: String? = null,
+    @SerialName("jarmark_message") val jarmarkMessage: String? = null,
 )
 
 /** Treść żądań POST i PUT; status i odznaka weryfikacji są ustalane przez backend. */
@@ -30,6 +41,34 @@ data class ListingWriteDto(
     val price: Double,
     val description: String? = null,
     @SerialName("photo_uri") val photoUri: String? = null,
+    val title: String? = null,
+    val purpose: String? = null,
+    @SerialName("health_documents") val healthDocuments: String? = null,
+    @SerialName("weight_kg") val weightKg: Double? = null,
+)
+
+/**
+ * Stan publikacji w jarmark.pl przekazywany do backendu (`PATCH /listings/{id}/jarmark`).
+ * Endpoint zastępuje cały stan: pole pominięte (`null`) zostaje wyzerowane, dlatego
+ * usunięcie ogłoszenia z portalu czyści również stan zapisany na serwerze.
+ */
+@Serializable
+data class JarmarkStateDto(
+    @SerialName("jarmark_listing_id") val listingId: String?,
+    @SerialName("jarmark_version") val version: String?,
+    @SerialName("jarmark_status") val status: String?,
+    @SerialName("jarmark_published_at") val publishedAt: String?,
+    @SerialName("jarmark_expires_at") val expiresAt: String?,
+    @SerialName("jarmark_message") val message: String?,
+)
+
+fun JarmarkPublication.toStateDto(): JarmarkStateDto = JarmarkStateDto(
+    listingId = listingId,
+    version = version,
+    status = status,
+    publishedAt = publishedAt?.localToUtc(),
+    expiresAt = expiresAt?.localToUtc(),
+    message = message,
 )
 
 @Serializable
@@ -77,6 +116,18 @@ fun ListingDto.toDomain(): Listing = Listing(
     irzVerifiedAt = irzVerifiedAt.utcToLocal(),
     irzMessage = irzMessage,
     createdAt = createdAt.utcToLocal() ?: LocalDateTime.now(),
+    title = title,
+    purpose = purpose,
+    healthDocuments = healthDocuments,
+    weightKg = weightKg,
+    jarmark = JarmarkPublication(
+        listingId = jarmarkListingId,
+        version = jarmarkVersion,
+        status = jarmarkStatus,
+        publishedAt = jarmarkPublishedAt.utcToLocal(),
+        expiresAt = jarmarkExpiresAt.utcToLocal(),
+        message = jarmarkMessage,
+    ),
 )
 
 fun Listing.toWriteDto(): ListingWriteDto = ListingWriteDto(
@@ -84,6 +135,10 @@ fun Listing.toWriteDto(): ListingWriteDto = ListingWriteDto(
     price = price,
     description = description,
     photoUri = photoUri,
+    title = title,
+    purpose = purpose,
+    healthDocuments = healthDocuments,
+    weightKg = weightKg,
 )
 
 fun ListingDraftDto.toDomain(): ListingDraft = ListingDraft(

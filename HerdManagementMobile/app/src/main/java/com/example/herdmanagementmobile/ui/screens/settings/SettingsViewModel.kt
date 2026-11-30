@@ -1,6 +1,10 @@
 package com.example.herdmanagementmobile.ui.screens.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAccount
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAuthManager
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkLoginState
 import androidx.lifecycle.viewModelScope
 import com.example.herdmanagementmobile.data.settings.AppearanceRepository
 import com.example.herdmanagementmobile.data.settings.AppearanceSettings
@@ -22,6 +26,8 @@ data class SettingsState(
     val holdingNumber: String = "",
     val producerError: String? = null,
     val holdingError: String? = null,
+    val locationLabel: String = "",
+    val contactRoute: String = "",
     val loaded: Boolean = false,
 )
 
@@ -29,6 +35,7 @@ data class SettingsState(
 class SettingsViewModel @Inject constructor(
     private val repository: FarmSettingsRepository,
     private val appearanceRepository: AppearanceRepository,
+    private val jarmarkAuth: JarmarkAuthManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
@@ -38,14 +45,47 @@ class SettingsViewModel @Inject constructor(
     val appearance: StateFlow<AppearanceSettings> = appearanceRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceSettings())
 
+    val jarmarkConfigured: Boolean get() = jarmarkAuth.isConfigured
+
+    /** Konto jarmark.pl połączone z aplikacją albo `null`. */
+    val jarmarkAccount: StateFlow<JarmarkAccount?> = jarmarkAuth.account
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val jarmarkLogin: StateFlow<JarmarkLoginState> = jarmarkAuth.loginState
+
     init {
         viewModelScope.launch {
             val s = repository.current()
             _state.update {
-                it.copy(producerNumber = s.producerNumber, holdingNumber = s.holdingNumber, loaded = true)
+                it.copy(
+                    producerNumber = s.producerNumber,
+                    holdingNumber = s.holdingNumber,
+                    locationLabel = s.locationLabel,
+                    contactRoute = s.contactRoute,
+                    loaded = true,
+                )
             }
         }
     }
+
+    fun onLocationChange(value: String) = _state.update { it.copy(locationLabel = value) }
+
+    fun onContactChange(value: String) = _state.update { it.copy(contactRoute = value) }
+
+    fun saveMarketplace(onSaved: () -> Unit) {
+        val s = _state.value
+        viewModelScope.launch {
+            repository.updateMarketplace(s.locationLabel.trim(), s.contactRoute.trim())
+            onSaved()
+        }
+    }
+
+    /** Zwraca adres strony logowania jarmark.pl do otwarcia w przeglądarce. */
+    suspend fun beginJarmarkLogin(): Uri = jarmarkAuth.beginLogin()
+
+    fun acknowledgeJarmarkLogin() = jarmarkAuth.acknowledgeLoginState()
+
+    fun logoutJarmark() = viewModelScope.launch { jarmarkAuth.logout() }
 
     fun onProducerChange(value: String) =
         _state.update { it.copy(producerNumber = value.trim(), producerError = null) }

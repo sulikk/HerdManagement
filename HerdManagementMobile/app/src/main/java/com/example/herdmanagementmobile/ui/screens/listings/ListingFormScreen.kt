@@ -2,6 +2,9 @@ package com.example.herdmanagementmobile.ui.screens.listings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,7 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
  * (wymaganie F13), a użytkownik uzupełnia cenę i opis. Zapis tworzy szkic;
  * publikacja następuje na karcie ogłoszenia (wymaganie F12).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ListingFormScreen(
     onSaved: (Long) -> Unit,
@@ -80,6 +83,25 @@ fun ListingFormScreen(
                 )
             }
 
+            if (state.liveOnJarmark) {
+                Text(
+                    text = "To ogłoszenie jest wystawione w jarmark.pl. Zmiany zapiszą się " +
+                        "w aplikacji, ale nie w portalu — aby je tam przenieść, wycofaj " +
+                        "ogłoszenie i opublikuj je ponownie.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+
+            OutlinedTextField(
+                value = state.title,
+                onValueChange = viewModel::onTitleChange,
+                label = { Text("Tytuł") },
+                supportingText = { Text("Proponowany na podstawie płci, rasy i wieku.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             OutlinedTextField(
                 value = state.price,
                 onValueChange = viewModel::onPriceChange,
@@ -98,6 +120,42 @@ fun ListingFormScreen(
                 supportingText = { Text("Wstępnie wypełniony danymi z karty zwierzęcia.") },
                 minLines = 4,
                 modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text("Użytkowanie", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PURPOSE_OPTIONS.forEach { option ->
+                    FilterChip(
+                        selected = state.purpose == option,
+                        onClick = { viewModel.onPurposeChange(option) },
+                        label = { Text(option) },
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = state.healthDocuments,
+                onValueChange = viewModel::onHealthDocumentsChange,
+                label = { Text("Dokumenty zdrowia") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = state.weight,
+                onValueChange = viewModel::onWeightChange,
+                label = { Text("Masa (kg, opcjonalnie)") },
+                singleLine = true,
+                isError = state.weightError != null,
+                supportingText = state.weightError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text(
+                text = "Tytuł, użytkowanie i dokumenty zdrowia są wymagane przy wystawianiu " +
+                    "w portalu jarmark.pl.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             state.error?.let { message ->

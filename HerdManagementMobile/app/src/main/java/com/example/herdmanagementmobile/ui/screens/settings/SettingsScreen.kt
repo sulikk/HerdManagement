@@ -43,7 +43,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAccount
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkLoginState
 import com.example.herdmanagementmobile.data.settings.ThemeMode
+import com.example.herdmanagementmobile.ui.common.openInCustomTab
 import kotlinx.coroutines.launch
 
 /**
@@ -58,8 +64,25 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val appearance by viewModel.appearance.collectAsState()
+    val jarmarkAccount by viewModel.jarmarkAccount.collectAsState()
+    val jarmarkLogin by viewModel.jarmarkLogin.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Wynik logowania przychodzi po powrocie z przeglądarki (MainActivity.onNewIntent).
+    LaunchedEffect(jarmarkLogin) {
+        val message = when (val login = jarmarkLogin) {
+            is JarmarkLoginState.Success ->
+                "Połączono z jarmark.pl" + (login.email?.let { " jako $it" } ?: "") + "."
+            is JarmarkLoginState.Failed -> login.message
+            else -> null
+        }
+        if (message != null) {
+            viewModel.acknowledgeJarmarkLogin()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -91,6 +114,28 @@ fun SettingsScreen(
                         scope.launch { snackbarHostState.showSnackbar("Zapisano dane gospodarstwa.") }
                     }
                 },
+            )
+
+            MarketplaceSection(
+                state = state,
+                configured = viewModel.jarmarkConfigured,
+                account = jarmarkAccount,
+                loginInProgress = jarmarkLogin == JarmarkLoginState.InProgress,
+                onLocationChange = viewModel::onLocationChange,
+                onContactChange = viewModel::onContactChange,
+                onSave = {
+                    viewModel.saveMarketplace {
+                        scope.launch { snackbarHostState.showSnackbar("Zapisano dane do ogłoszeń.") }
+                    }
+                },
+                onConnect = {
+                    scope.launch {
+                        runCatching { viewModel.beginJarmarkLogin() }
+                            .onSuccess { context.openInCustomTab(it) }
+                            .onFailure { snackbarHostState.showSnackbar(it.message ?: "Nie można rozpocząć logowania.") }
+                    }
+                },
+                onDisconnect = viewModel::logoutJarmark,
             )
 
             AppearanceSection(
@@ -142,6 +187,85 @@ private fun FarmSection(
 
         Button(onClick = onSave, enabled = state.loaded, modifier = Modifier.fillMaxWidth()) {
             Text("Zapisz dane gospodarstwa")
+        }
+    }
+}
+
+/**
+ * Dane do ogłoszeń sprzedażowych oraz połączenie z kontem jarmark.pl. Logowanie
+ * odbywa się w przeglądarce — aplikacja nie przechowuje hasła rolnika.
+ */
+@Composable
+private fun MarketplaceSection(
+    state: SettingsState,
+    configured: Boolean,
+    account: JarmarkAccount?,
+    loginInProgress: Boolean,
+    onLocationChange: (String) -> Unit,
+    onContactChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    SettingsCard(title = "Ogłoszenia i jarmark.pl") {
+        Text(
+            text = "Lokalizacja i kontakt trafiają do każdego ogłoszenia wystawionego " +
+                "w jarmark.pl. Kontakt widzi tylko portal — nie jest publikowany.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+            value = state.locationLabel,
+            onValueChange = onLocationChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Lokalizacja") },
+            placeholder = { Text("np. gm. Sejny, woj. podlaskie") },
+            singleLine = true,
+        )
+
+        OutlinedTextField(
+            value = state.contactRoute,
+            onValueChange = onContactChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Kontakt dla kupujących") },
+            placeholder = { Text("np. telefon 600 100 200") },
+            singleLine = true,
+        )
+
+        Button(onClick = onSave, enabled = state.loaded, modifier = Modifier.fillMaxWidth()) {
+            Text("Zapisz dane do ogłoszeń")
+        }
+
+        HorizontalDivider()
+
+        when {
+            !configured -> Text(
+                text = "Integracja z jarmark.pl nie jest skonfigurowana w tej kompilacji " +
+                    "(brak jarmark.clientId w local.properties).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+
+            account != null -> {
+                InfoRow("Konto jarmark.pl", account.email ?: "połączone")
+                OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
+                    Text("Wyloguj z jarmark.pl")
+                }
+            }
+
+            else -> {
+                Text(
+                    text = "Połącz konto, aby wystawiać ogłoszenia w portalu jarmark.pl " +
+                        "jednym przyciskiem. Zalogujesz się na stronie my.soft.house.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Przycisk pozostaje aktywny: rolnik mógł zamknąć kartę przeglądarki bez logowania.
+                Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (loginInProgress) "Zaloguj ponownie" else "Połącz konto jarmark.pl")
+                }
+            }
         }
     }
 }

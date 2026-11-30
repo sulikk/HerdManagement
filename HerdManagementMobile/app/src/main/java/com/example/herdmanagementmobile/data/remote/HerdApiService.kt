@@ -4,6 +4,7 @@ import com.example.herdmanagementmobile.data.remote.dto.AnimalDto
 import com.example.herdmanagementmobile.data.remote.dto.EventDto
 import com.example.herdmanagementmobile.data.remote.dto.InquiryDto
 import com.example.herdmanagementmobile.data.remote.dto.IrzResultDto
+import com.example.herdmanagementmobile.data.remote.dto.JarmarkStateDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingDraftDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingVerificationDto
@@ -91,6 +92,10 @@ interface HerdApiService {
     /** Weryfikuje ogłoszenie w rejestrze IRZplus (wymaganie F14). */
     @POST("listings/{id}/verify")
     suspend fun verifyListing(@Path("id") id: Long): ListingVerificationDto
+
+    /** Zapisuje stan publikacji w jarmark.pl; nie unieważnia odznaki IRZplus. */
+    @PATCH("listings/{id}/jarmark")
+    suspend fun updateListingJarmark(@Path("id") id: Long, @Body body: JarmarkStateDto): ListingDto
 
     @DELETE("listings/{id}")
     suspend fun deleteListing(@Path("id") id: Long)

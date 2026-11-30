@@ -29,7 +29,7 @@ import com.example.herdmanagementmobile.data.local.entity.TreatmentEntity
         IdMappingEntity::class,
         InquiryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)

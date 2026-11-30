@@ -21,16 +21,23 @@ interface SyncDao {
     @Query("SELECT COUNT(*) FROM sync_queue WHERE status = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM sync_queue WHERE status = 'FAILED' AND operation != 'IRZ_SUBMIT'")
+    /**
+     * Liczba nieudanych wpisów prezentowana na liście stada. Pominięte są operacje
+     * zewnętrzne (IRZplus, jarmark.pl) — ich błędy są pokazywane przy zdarzeniu i ogłoszeniu.
+     */
+    @Query(
+        "SELECT COUNT(*) FROM sync_queue WHERE status = 'FAILED' " +
+            "AND operation NOT IN ('IRZ_SUBMIT', 'JARMARK_PUBLISH', 'JARMARK_REMOVE')",
+    )
     fun observeFailedCount(): Flow<Int>
 
     /**
-     * Przywraca nieudane wpisy do kolejki. Zgłoszenia do IRZplus są pominięte, ponieważ
-     * ich ponowienie wymaga ponownego potwierdzenia użytkownika.
+     * Przywraca nieudane wpisy do kolejki. Zgłoszenia do IRZplus i publikacje w jarmark.pl
+     * są pominięte, ponieważ ich ponowienie wymaga decyzji użytkownika.
      */
     @Query(
         "UPDATE sync_queue SET status = 'PENDING', retries = 0, updatedAt = :updatedAt " +
-            "WHERE status = 'FAILED' AND operation != 'IRZ_SUBMIT'",
+            "WHERE status = 'FAILED' AND operation NOT IN ('IRZ_SUBMIT', 'JARMARK_PUBLISH', 'JARMARK_REMOVE')",
     )
     suspend fun resetFailed(updatedAt: String): Int
 
@@ -129,11 +136,13 @@ interface SyncDao {
     /**
      * Zwraca liczbę niewysłanych wpisów (oczekujących i nieudanych). Pobieranie zmian
      * z serwera rozpoczyna się dopiero przy wartości zero. Zgłoszenia do IRZplus nie są
-     * wliczane, ponieważ ich ponowienie zależy od decyzji użytkownika.
+     * wliczane, ponieważ ich ponowienie zależy od decyzji użytkownika. Operacje jarmark.pl
+     * blokują pobieranie tylko w trakcie wysyłki — nieudana publikacja (np. po wylogowaniu)
+     * nie może wstrzymać synchronizacji pozostałych danych.
      */
     @Query(
-        "SELECT COUNT(*) FROM sync_queue " +
-            "WHERE status IN ('PENDING', 'FAILED') AND operation != 'IRZ_SUBMIT'",
+        "SELECT COUNT(*) FROM sync_queue WHERE operation != 'IRZ_SUBMIT' AND (status = 'PENDING' " +
+            "OR (status = 'FAILED' AND operation NOT IN ('JARMARK_PUBLISH', 'JARMARK_REMOVE')))",
     )
     suspend fun unsentCount(): Int
 }

@@ -1,5 +1,6 @@
 package com.example.herdmanagementmobile.data.sync
 
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkApiException
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -16,11 +17,17 @@ enum class SyncErrorKind {
 }
 
 fun classifySyncError(error: Throwable): SyncErrorKind = when (error) {
-    is HttpException -> when (error.code()) {
-        408, 429, in 500..599 -> SyncErrorKind.SERVER
-        else -> SyncErrorKind.PERMANENT
-    }
+    is HttpException -> classifyHttp(error.code())
+    // Limit jarmark.pl liczy się w godzinach, a każde automatyczne ponowienie zużywałoby
+    // kolejne operacje z puli — po 429 decyzję o ponowieniu podejmuje rolnik.
+    is JarmarkApiException -> if (error.httpCode == 429) SyncErrorKind.PERMANENT else classifyHttp(error.httpCode)
     is IOException -> SyncErrorKind.NETWORK
+    // Obejmuje JarmarkAuthRequiredException — bez ponownego logowania ponowienie nic nie da.
+    else -> SyncErrorKind.PERMANENT
+}
+
+private fun classifyHttp(code: Int): SyncErrorKind = when (code) {
+    408, 429, in 500..599 -> SyncErrorKind.SERVER
     else -> SyncErrorKind.PERMANENT
 }
 

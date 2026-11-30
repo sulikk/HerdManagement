@@ -13,6 +13,17 @@ data class LocalIdPayload(val localId: Long)
 @Serializable
 data class LocalIdOnly(val id: Long = 0L)
 
+/**
+ * Treść usunięcia ogłoszenia z jarmark.pl. Identyfikator w portalu jest zapisany we wpisie,
+ * ponieważ ogłoszenie mogło zostać usunięte z bazy lokalnej przed wysyłką.
+ */
+@Serializable
+data class JarmarkRemovePayload(
+    val localId: Long?,
+    val remoteId: String,
+    val version: String? = null,
+)
+
 /** Treść odpowiedzi błędu backendu FastAPI (`{"detail": "..."}`). */
 @Serializable
 data class ErrorDetail(val detail: String? = null)
@@ -47,6 +58,12 @@ object SyncContract {
 
         /** Weryfikacja ogłoszenia w rejestrze IRZplus (wymaganie F14). */
         const val VERIFY = "VERIFY"
+
+        /** Wystawienie ogłoszenia w jarmark.pl, dodawane wyłącznie na żądanie użytkownika. */
+        const val JARMARK_PUBLISH = "JARMARK_PUBLISH"
+
+        /** Usunięcie ogłoszenia z jarmark.pl (wycofanie, sprzedaż, usunięcie w aplikacji). */
+        const val JARMARK_REMOVE = "JARMARK_REMOVE"
     }
 
     object Status {

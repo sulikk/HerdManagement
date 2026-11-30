@@ -362,3 +362,78 @@ def test_usuniecie_zwierzecia_kasuje_takze_jego_ogloszenia(client: TestClient):
     }
     assert ("animal", animal["id"]) in removed
     assert ("listing", listing["id"]) in removed
+
+
+# --- Integracja z portalem jarmark.pl ---------------------------------------
+
+JARMARK_STATE = {
+    "jarmark_listing_id": "0b7d6a1e-5c1f-4f7e-9d1a-2f3c4b5a6d7e",
+    "jarmark_version": "v1:abc==",
+    "jarmark_status": "ACTIVE",
+    "jarmark_published_at": "2026-11-18T10:00:00Z",
+    "jarmark_expires_at": "2026-12-18T10:00:00Z",
+    "jarmark_message": None,
+}
+
+
+def test_ogloszenie_przechowuje_pola_wymagane_przez_jarmark(client: TestClient):
+    animal = _animal(client)
+    response = client.post(
+        "/listings",
+        json={
+            "animal_id": animal["id"],
+            "price": 8500.0,
+            "title": "Krowa mleczna HF, 5 lat",
+            "purpose": "mleczne",
+            "health_documents": "paszport bydła",
+            "weight_kg": 620,
+        },
+    )
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["title"] == "Krowa mleczna HF, 5 lat"
+    assert data["purpose"] == "mleczne"
+    assert data["health_documents"] == "paszport bydła"
+    assert data["weight_kg"] == 620
+    assert data["jarmark_listing_id"] is None
+
+
+def test_zapis_stanu_jarmark_nie_uniewaznia_odznaki_irz(client: TestClient, irz_store):
+    listing = _published_listing(client, irz_store)
+    assert listing["irz_verified"] is True
+
+    response = client.patch(f"/listings/{listing['id']}/jarmark", json=JARMARK_STATE)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["jarmark_listing_id"] == JARMARK_STATE["jarmark_listing_id"]
+    assert data["jarmark_status"] == "ACTIVE"
+    # Wynik publikacji w portalu nie zmienia treści ogłoszenia.
+    assert data["irz_verified"] is True
+
+
+def test_stan_jarmark_trafia_do_synchronizacji(client: TestClient, irz_store):
+    listing = _published_listing(client, irz_store)
+    checkpoint = client.get("/sync/changes").json()["server_time"]
+
+    client.patch(f"/listings/{listing['id']}/jarmark", json=JARMARK_STATE)
+
+    changes = client.get("/sync/changes", params={"since": checkpoint}).json()
+    assert [l["jarmark_status"] for l in changes["listings"]] == ["ACTIVE"]
+
+
+def test_usuniecie_z_jarmark_zeruje_stan(client: TestClient):
+    animal = _animal(client)
+    listing = _listing(client, animal["id"])
+    client.patch(f"/listings/{listing['id']}/jarmark", json=JARMARK_STATE)
+
+    response = client.patch(
+        f"/listings/{listing['id']}/jarmark",
+        json={"jarmark_listing_id": None, "jarmark_status": "REMOVED"},
+    )
+    assert response.status_code == 200
+    assert response.json()["jarmark_listing_id"] is None
+    assert response.json()["jarmark_status"] == "REMOVED"
+
+
+def test_stan_jarmark_dla_nieistniejacego_ogloszenia_to_404(client: TestClient):
+    assert client.patch("/listings/999/jarmark", json=JARMARK_STATE).status_code == 404

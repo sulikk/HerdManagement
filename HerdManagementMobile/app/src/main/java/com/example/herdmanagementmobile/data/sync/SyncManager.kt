@@ -123,6 +123,20 @@ class SyncManager @Inject constructor(
         enqueueListingAction(SyncContract.Operation.DELETE, localId)
     }
 
+    /** Kolejkuje wystawienie ogłoszenia w jarmark.pl; wywoływane wyłącznie na żądanie użytkownika. */
+    suspend fun enqueueJarmarkPublish(localId: Long) {
+        enqueueListingAction(SyncContract.Operation.JARMARK_PUBLISH, localId)
+    }
+
+    /** Kolejkuje usunięcie ogłoszenia z jarmark.pl. */
+    suspend fun enqueueJarmarkRemove(localId: Long?, remoteId: String, version: String?) {
+        enqueue(
+            SyncContract.Entity.LISTING,
+            SyncContract.Operation.JARMARK_REMOVE,
+            json.encodeToString(JarmarkRemovePayload(localId, remoteId, version)),
+        )
+    }
+
     private suspend fun enqueueListingAction(operation: String, localId: Long) {
         enqueue(SyncContract.Entity.LISTING, operation, json.encodeToString(LocalIdPayload(localId)))
     }

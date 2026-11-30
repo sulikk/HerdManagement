@@ -175,6 +175,20 @@ class Listing(SyncedMixin, Base):
     # Przyczyna negatywnego wyniku weryfikacji.
     irz_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Treść wymagana przez portal ogłoszeń jarmark.pl (tytuł i cechy zwierzęcia).
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    purpose: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    health_documents: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # Stan publikacji w jarmark.pl, ustalany przez aplikację mobilną (zob. JarmarkState).
+    jarmark_listing_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    jarmark_version: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    jarmark_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    jarmark_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    jarmark_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    jarmark_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     animal: Mapped[Animal] = relationship(back_populates="listings")

@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.herdmanagementmobile.domain.model.Inquiry
+import com.example.herdmanagementmobile.domain.model.JarmarkPublication
 import com.example.herdmanagementmobile.domain.model.Listing
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import java.time.LocalDateTime
@@ -33,7 +34,41 @@ data class ListingEntity(
     val irzVerifiedAt: LocalDateTime? = null,
     val irzMessage: String? = null,
     val createdAt: LocalDateTime,
+    // Kolumny dodane w wersji 6 bazy (MIGRATION_5_6) — treść wymagana przez jarmark.pl.
+    val title: String? = null,
+    val purpose: String? = null,
+    val healthDocuments: String? = null,
+    val weightKg: Double? = null,
+    // Stan publikacji w jarmark.pl (zob. JarmarkPublication).
+    val jarmarkListingId: String? = null,
+    val jarmarkVersion: String? = null,
+    val jarmarkStatus: String? = null,
+    val jarmarkPublishedAt: LocalDateTime? = null,
+    val jarmarkExpiresAt: LocalDateTime? = null,
+    val jarmarkMessage: String? = null,
+    val jarmarkIdempotencyKey: String? = null,
 ) {
+    val jarmark: JarmarkPublication
+        get() = JarmarkPublication(
+            listingId = jarmarkListingId,
+            version = jarmarkVersion,
+            status = jarmarkStatus,
+            publishedAt = jarmarkPublishedAt,
+            expiresAt = jarmarkExpiresAt,
+            message = jarmarkMessage,
+            idempotencyKey = jarmarkIdempotencyKey,
+        )
+
+    fun withJarmark(state: JarmarkPublication): ListingEntity = copy(
+        jarmarkListingId = state.listingId,
+        jarmarkVersion = state.version,
+        jarmarkStatus = state.status,
+        jarmarkPublishedAt = state.publishedAt,
+        jarmarkExpiresAt = state.expiresAt,
+        jarmarkMessage = state.message,
+        jarmarkIdempotencyKey = state.idempotencyKey,
+    )
+
     fun toDomain(): Listing = Listing(
         id = id,
         animalId = animalId,
@@ -46,6 +81,11 @@ data class ListingEntity(
         irzVerifiedAt = irzVerifiedAt,
         irzMessage = irzMessage,
         createdAt = createdAt,
+        title = title,
+        purpose = purpose,
+        healthDocuments = healthDocuments,
+        weightKg = weightKg,
+        jarmark = jarmark,
     )
 
     companion object {
@@ -61,7 +101,11 @@ data class ListingEntity(
             irzVerifiedAt = listing.irzVerifiedAt,
             irzMessage = listing.irzMessage,
             createdAt = listing.createdAt,
-        )
+            title = listing.title,
+            purpose = listing.purpose,
+            healthDocuments = listing.healthDocuments,
+            weightKg = listing.weightKg,
+        ).withJarmark(listing.jarmark)
     }
 }
 

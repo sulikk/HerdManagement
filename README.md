@@ -85,7 +85,7 @@ Aktualny stan względem karty pracy:
 | 6 | Klient API IRZplus + mock Portalu | zrobione |
 | 7 | Kolejka zgłoszeń offline + widok zgodności 7-dniowej | zrobione |
 | 8 | Asystent LLM z narzędziami i polityką potwierdzania akcji | zrobione |
-| 9 | Moduł publikacji ogłoszeń | zrobione |
+| 9 | Moduł publikacji ogłoszeń + integracja z jarmark.pl | zrobione |
 | 10 | Omówienie wyników i wnioski | do zrobienia |
 
 ## Asystent LLM (zadanie 8)
@@ -141,14 +141,11 @@ przypomina.
 
 ### Zakres: strona kupującego
 
-`HerdManagementMobile` jest aplikacją **hodowcy**. Kupujący nie jest jej użytkownikiem,
-więc aplikacja kliencka giełdy (przeglądanie ogłoszeń, wysyłanie zapytań) pozostaje
-**poza zakresem pracy** — backend wystawia dla niej gotowe API, ale nie ma dla niego
-interfejsu. W praktyce oznacza to, że:
-
-- `POST /listings/{id}/inquiries` wywołuje się przez Swagger UI (`/docs`) albo `curl`,
-- w aplikacji hodowcy zapytania są wyłącznie **odbierane**: przychodzą synchronizacją
-  pobierającą i pokazują się na karcie ogłoszenia oraz jako licznik na liście.
+`HerdManagementMobile` jest aplikacją **hodowcy**. Stronę kupującego zapewnia portal
+jarmark.pl, w którym ogłoszenia są publikowane. Ponieważ API portalu nie udostępnia
+wiadomości od kupujących, aplikacja **nie pokazuje zapytań** — kupujący kontaktuje się
+ze sprzedającym przez portal. Backend zachowuje endpointy `GET|POST /listings/{id}/inquiries`
+na potrzeby ewentualnej integracji, ale aplikacja z nich nie korzysta.
 
 ### Warunek nadania odznaki
 
@@ -159,8 +156,41 @@ Pełna ścieżka demonstracyjna: karta zwierzęcia → zdarzenie urodzenia/przyb
 „Zgłoś do IRZplus" → karta ogłoszenia → „Sprawdź w IRZplus" → odznaka.
 
 Endpointy: `GET /listings`, `GET /listings/{id}`, `POST /listings`, `PUT /listings/{id}`,
-`POST /listings/{id}/{publish|withdraw|sold|verify}`, `DELETE /listings/{id}`,
-`GET|POST /listings/{id}/inquiries`, `GET /animals/{id}/listing-draft`.
+`POST /listings/{id}/{publish|withdraw|sold|verify}`, `PATCH /listings/{id}/jarmark`,
+`DELETE /listings/{id}`, `GET|POST /listings/{id}/inquiries`, `GET /animals/{id}/listing-draft`.
+
+### Integracja z portalem jarmark.pl
+
+Publikacja ogłoszenia oznacza wystawienie go w portalu [jarmark.pl](https://jarmark.pl/handel)
+(dział Zaopatrzenie, kategoria SUP18 „Zwierzęta gospodarskie”) — aplikacja nie ma
+osobnej publikacji „tylko u siebie”. Karta ogłoszenia prowadzi przez trzy kroki:
+dane potwierdzone w IRZplus → połączone konto jarmark.pl → komplet danych wymaganych
+przez portal; przycisk „Wystaw na jarmark.pl” jest aktywny dopiero po ich spełnieniu.
+Po potwierdzeniu backend jeszcze raz sprawdza sztukę w rejestrze i dopiero po pozytywnym
+wyniku telefon wysyła ogłoszenie do portalu (odmowa rejestru cofa ogłoszenie do szkicu).
+Przewodnik integracji API:
+`docs/integracja ogłoszeń/jarmark-API-integracja-ogloszenia-rolnicze.pdf`.
+
+- **Logowanie: OAuth 2.0 authorization_code + PKCE (S256)** na serwerze my.soft.house,
+  w przeglądarce systemowej (Custom Tabs). Aplikacja nie widzi hasła rolnika; tokeny
+  są szyfrowane kluczem AES-GCM z Android Keystore. Token odświeżania jest rotacyjny,
+  więc odświeżanie jest serializowane muteksem.
+- **Publikacja przez kolejkę offline:** szkic → `integrity-check` → publikacja
+  z kluczem `Idempotency-Key` zapisanym przed wysłaniem. Każdy krok utrwala wynik
+  w Room, więc ponowienie po zerwanym połączeniu niczego nie dubluje.
+- **Wycofanie i sprzedaż zdejmują ogłoszenie z portalu** — jarmark.pl nie ma stanu
+  „sprzedane”.
+- Publikację wykonuje telefon (token należy do rolnika), a backend przechowuje jej
+  stan (`PATCH /listings/{id}/jarmark`) na potrzeby synchronizacji. Zapis stanu nie
+  unieważnia odznaki IRZplus.
+- Portal wymaga cech: gatunek, rasa, płeć, data urodzenia, kolczyk, użytkowanie,
+  dokumenty zdrowia, a także lokalizacji i kontaktu (ustawiane w **Ustawieniach**).
+  Karta ogłoszenia wymienia brakujące dane przed wysłaniem.
+- Portal nie obsługuje zdjęć ani wiadomości od kupujących przez API.
+
+Konfiguracja: aplikację rejestruje się raz w my.soft.house (Dynamic Client Registration),
+a otrzymany `client_id` wpisuje do `HerdManagementMobile/local.properties`
+jako `jarmark.clientId=...`. Bez niego sekcja jarmark.pl jest w aplikacji ukryta.
 
 ## Synchronizacja dwukierunkowa (wymaganie N5)
 

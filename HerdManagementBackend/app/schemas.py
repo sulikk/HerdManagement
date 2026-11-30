@@ -87,26 +87,47 @@ class MeasurementRead(MeasurementBase):
     id: int
 
 
-class ListingBase(BaseModel):
-    animal_id: int
+class ListingContent(BaseModel):
+    """Treść ogłoszenia, w tym pola wymagane przez portal jarmark.pl."""
+
     price: float = Field(gt=0, description="Cena wywoławcza w złotych.")
     description: str | None = Field(default=None, max_length=2000)
     photo_uri: str | None = None
+    title: str | None = Field(default=None, max_length=200)
+    purpose: str | None = Field(default=None, max_length=64, description="Kierunek użytkowania, np. mleczne.")
+    health_documents: str | None = Field(default=None, max_length=256)
+    weight_kg: float | None = Field(default=None, gt=0)
+
+
+class ListingBase(ListingContent):
+    animal_id: int
 
 
 class ListingCreate(ListingBase):
     pass
 
 
-class ListingUpdate(BaseModel):
+class ListingUpdate(ListingContent):
     """Edycja treści ogłoszenia; status i odznakę zmieniają wyłącznie ``/publish`` i ``/verify``."""
 
-    price: float = Field(gt=0)
-    description: str | None = Field(default=None, max_length=2000)
-    photo_uri: str | None = None
+
+class JarmarkState(BaseModel):
+    """Stan publikacji ogłoszenia w portalu jarmark.pl.
+
+    Publikację w portalu wykonuje aplikacja mobilna (token OAuth należy do rolnika),
+    a backend jedynie przechowuje jej wynik na potrzeby synchronizacji. Zapis stanu nie
+    zmienia treści ogłoszenia, dlatego nie unieważnia odznaki weryfikacji IRZplus.
+    """
+
+    jarmark_listing_id: str | None = Field(default=None, max_length=64)
+    jarmark_version: str | None = Field(default=None, max_length=256)
+    jarmark_status: str | None = Field(default=None, max_length=32)
+    jarmark_published_at: datetime | None = None
+    jarmark_expires_at: datetime | None = None
+    jarmark_message: str | None = None
 
 
-class ListingRead(ListingBase):
+class ListingRead(ListingBase, JarmarkState):
     model_config = ConfigDict(from_attributes=True)
     id: int
     status: ListingStatus

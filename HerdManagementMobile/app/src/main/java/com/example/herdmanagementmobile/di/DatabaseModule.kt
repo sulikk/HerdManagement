@@ -3,6 +3,7 @@ package com.example.herdmanagementmobile.di
 import android.content.Context
 import androidx.room.Room
 import com.example.herdmanagementmobile.data.local.HerdDatabase
+import com.example.herdmanagementmobile.data.local.MIGRATION_5_6
 import com.example.herdmanagementmobile.data.local.dao.AnimalDao
 import com.example.herdmanagementmobile.data.local.dao.EventDao
 import com.example.herdmanagementmobile.data.local.dao.InquiryDao
@@ -24,6 +25,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): HerdDatabase =
         Room.databaseBuilder(context, HerdDatabase::class.java, HerdDatabase.DATABASE_NAME)
+            .addMigrations(MIGRATION_5_6)
             .fallbackToDestructiveMigration()
             .build()
 

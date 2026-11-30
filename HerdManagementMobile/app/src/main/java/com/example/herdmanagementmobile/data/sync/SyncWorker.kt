@@ -16,8 +16,11 @@ import com.example.herdmanagementmobile.data.remote.dto.ListingWriteDto
 import com.example.herdmanagementmobile.data.remote.dto.TreatmentDto
 import com.example.herdmanagementmobile.data.remote.dto.toDto
 import com.example.herdmanagementmobile.data.remote.dto.toIrzResultDto
+import com.example.herdmanagementmobile.data.remote.dto.toStateDto
 import com.example.herdmanagementmobile.data.remote.irzplus.IrzplusClient
+import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkPublisher
 import com.example.herdmanagementmobile.domain.model.IrzStatus
+import com.example.herdmanagementmobile.domain.model.JarmarkStatus
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -53,6 +56,7 @@ class SyncWorker @AssistedInject constructor(
     private val listingDao: ListingDao,
     private val api: HerdApiService,
     private val irzplus: IrzplusClient,
+    private val jarmark: JarmarkPublisher,
     private val syncManager: SyncManager,
     private val syncPuller: SyncPuller,
     private val syncState: SyncStateRepository,
@@ -61,6 +65,11 @@ class SyncWorker @AssistedInject constructor(
 
     /** Statusy, w których ogłoszenie blokuje zwierzę po stronie backendu. */
     private val ACTIVE_STATUSES = setOf("draft", "published")
+
+    private val JARMARK_OPERATIONS = setOf(
+        SyncContract.Operation.JARMARK_PUBLISH,
+        SyncContract.Operation.JARMARK_REMOVE,
+    )
 
     override suspend fun doWork(): Result = syncManager.mutex.withLock {
         var retryAttempt = 0
@@ -142,6 +151,8 @@ class SyncWorker @AssistedInject constructor(
             SyncContract.Entity.LISTING to SyncContract.Operation.MARK_SOLD ->
                 listingAction(entry) { api.markListingSold(it) }
             SyncContract.Entity.LISTING to SyncContract.Operation.VERIFY -> verifyListing(entry)
+            SyncContract.Entity.LISTING to SyncContract.Operation.JARMARK_PUBLISH -> publishToJarmark(entry)
+            SyncContract.Entity.LISTING to SyncContract.Operation.JARMARK_REMOVE -> removeFromJarmark(entry)
             SyncContract.Entity.LISTING to SyncContract.Operation.DELETE ->
                 deleteRemote(entry, SyncContract.Entity.LISTING) { api.deleteListing(it) }
             else -> error("Nieznana operacja: ${entry.entity}/${entry.operation}")
@@ -277,14 +288,27 @@ class SyncWorker @AssistedInject constructor(
         } catch (e: HttpException) {
             if (e.code() != 409) throw e
             val current = listingDao.getById(localId) ?: return
+            val jarmarkState = current.jarmark
             listingDao.update(
                 current.copy(
                     status = ListingStatus.DRAFT,
                     publishedAt = null,
                     irzVerified = false,
                     irzMessage = detailOf(e) ?: "Rejestr IRZplus odmówił publikacji.",
+                ).withJarmark(
+                    // Ogłoszenie odrzucone przez rejestr nie trafia do portalu.
+                    if (jarmarkState.status == JarmarkStatus.SENDING) {
+                        jarmarkState.copy(status = null, message = null)
+                    } else {
+                        jarmarkState
+                    },
                 ),
             )
+            return
+        }
+        // Dane potwierdzone w IRZplus — dopiero teraz ogłoszenie jest wysyłane do jarmark.pl.
+        if (listingDao.getById(localId)?.jarmark?.status == JarmarkStatus.SENDING) {
+            syncManager.enqueueJarmarkPublish(localId)
         }
     }
 
@@ -310,6 +334,37 @@ class SyncWorker @AssistedInject constructor(
                 irzMessage = result.message,
             ),
         )
+    }
+
+    /**
+     * Wystawia ogłoszenie w jarmark.pl. Wpis z poprzednią nieudaną próbą (`retries > 0`)
+     * sprawdza w portalu, czy szkic nie powstał mimo zerwanego połączenia.
+     */
+    private suspend fun publishToJarmark(entry: SyncQueueEntity) {
+        val localId = localIdOf(entry)
+        if (jarmark.publish(localId, retrying = entry.retries > 0)) pushJarmarkState(localId)
+    }
+
+    private suspend fun removeFromJarmark(entry: SyncQueueEntity) {
+        val payload = json.decodeFromString<JarmarkRemovePayload>(entry.payload)
+        val changed = jarmark.remove(payload.localId, payload.remoteId, payload.version)
+        if (changed && payload.localId != null) pushJarmarkState(payload.localId)
+    }
+
+    /**
+     * Przekazuje stan publikacji w jarmark.pl do backendu, aby był widoczny na innych
+     * urządzeniach i przetrwał ponowną instalację aplikacji.
+     */
+    private suspend fun pushJarmarkState(localId: Long) {
+        val state = listingDao.getById(localId)?.jarmark?.toStateDto() ?: return
+        val remoteId = ensureRemoteListing(localId) ?: return
+        try {
+            api.updateListingJarmark(remoteId, state)
+        } catch (e: HttpException) {
+            if (e.code() != 404) throw e
+            syncDao.deleteMapping(SyncContract.Entity.LISTING, localId)
+            ensureRemoteListing(localId)?.let { api.updateListingJarmark(it, state) }
+        }
     }
 
     /** Zwraca zdalny identyfikator ogłoszenia, w razie potrzeby tworząc rekord na serwerze. */
@@ -339,6 +394,10 @@ class SyncWorker @AssistedInject constructor(
             price = listing.price,
             description = listing.description,
             photoUri = listing.photoUri,
+            title = listing.title,
+            purpose = listing.purpose,
+            healthDocuments = listing.healthDocuments,
+            weightKg = listing.weightKg,
         )
     }
 
@@ -449,6 +508,24 @@ class SyncWorker @AssistedInject constructor(
             error = describeSyncError(error),
             updatedAt = LocalDateTime.now().toString(),
         )
+        if (failed && entry.operation in JARMARK_OPERATIONS) {
+            // Przyczyna trafia na kartę ogłoszenia; ponowienie wymaga decyzji rolnika.
+            val localId = when (entry.operation) {
+                SyncContract.Operation.JARMARK_PUBLISH -> localIdOf(entry)
+                else -> json.decodeFromString<JarmarkRemovePayload>(entry.payload).localId
+            }
+            if (localId != null) {
+                jarmark.markFailed(localId, describeSyncError(error))
+                runCatching { pushJarmarkState(localId) }
+            }
+        }
+        if (failed && entry.operation == SyncContract.Operation.PUBLISH) {
+            // Bez publikacji na serwerze wysyłka do portalu nie ruszy — rolnik widzi przyczynę.
+            val localId = localIdOf(entry)
+            if (listingDao.getById(localId)?.jarmark?.status == JarmarkStatus.SENDING) {
+                jarmark.markFailed(localId, "Nie udało się opublikować ogłoszenia: ${describeSyncError(error)}")
+            }
+        }
         if (failed && entry.operation == SyncContract.Operation.IRZ_SUBMIT) {
             // Przywrócenie stanu PENDING umożliwia użytkownikowi ponowne wysłanie zgłoszenia.
             val eventId = json.decodeFromString<LocalIdPayload>(entry.payload).localId

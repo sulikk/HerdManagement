@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Badge
@@ -279,21 +278,6 @@ private fun ListingRow(listing: ListingWithAnimal, onClick: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IrzBadge(verified = listing.irzVerified)
-                if (listing.inquiryCount > 0) {
-                    Spacer(Modifier.size(8.dp))
-                    Icon(
-                        Icons.Filled.Email,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    Text(
-                        text = "${listing.inquiryCount}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
             }
         }
     }
@@ -328,7 +312,7 @@ private fun EmptyGroup(group: ListingGroup) {
         ListingGroup.PUBLISHED -> "Nic nie jest opublikowane. Szkic staje się widoczny " +
             "dopiero po zatwierdzeniu publikacji."
 
-        ListingGroup.CLOSED -> "Nic jeszcze nie zostało sprzedane ani wycofane."
+        ListingGroup.CLOSED -> "Nic jeszcze nie zostało sprzedane."
     }
     CenteredNote(message)
 }

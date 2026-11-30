@@ -19,6 +19,7 @@ import com.example.herdmanagementmobile.data.remote.HerdApiService
 import com.example.herdmanagementmobile.data.remote.dto.AnimalDto
 import com.example.herdmanagementmobile.data.remote.dto.EventDto
 import com.example.herdmanagementmobile.data.remote.dto.InquiryDto
+import com.example.herdmanagementmobile.data.remote.dto.JarmarkStateDto
 import com.example.herdmanagementmobile.data.remote.dto.IrzResultDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingDraftDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingDto
@@ -81,6 +82,7 @@ class FakeApi(private val changes: SyncChangesDto) : HerdApiService {
     override suspend fun withdrawListing(id: Long): ListingDto = unsupported()
     override suspend fun markListingSold(id: Long): ListingDto = unsupported()
     override suspend fun verifyListing(id: Long): ListingVerificationDto = unsupported()
+    override suspend fun updateListingJarmark(id: Long, body: JarmarkStateDto): ListingDto = unsupported()
     override suspend fun deleteListing(id: Long) = unsupported()
     override suspend fun listInquiries(id: Long): List<InquiryDto> = unsupported()
     override suspend fun listAnimals(): List<AnimalDto> = unsupported()
@@ -193,7 +195,11 @@ class FakeListingDao : ListingDao {
     val rows = linkedMapOf<Long, ListingEntity>()
     private var nextId = 1L
 
+    /** Liczba wstawień — w Room wstawienie z REPLACE kasuje kaskadowo zapytania kupujących. */
+    var inserts = 0
+
     override suspend fun insert(listing: ListingEntity): Long {
+        inserts++
         val id = if (listing.id == 0L) nextId++ else listing.id
         rows[id] = listing.copy(id = id)
         return id

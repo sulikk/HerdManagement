@@ -90,6 +90,19 @@ def update_listing(
     return crud.update_listing(db, listing, payload)
 
 
+@router.patch("/listings/{listing_id}/jarmark", response_model=schemas.ListingRead)
+def update_listing_jarmark(
+    listing_id: int, payload: schemas.JarmarkState, db: Session = Depends(get_db)
+):
+    """Zapisuje stan publikacji ogłoszenia w portalu jarmark.pl.
+
+    Publikację w portalu wykonuje aplikacja mobilna, ponieważ token OAuth należy do
+    rolnika. Endpoint przechowuje wynik na potrzeby synchronizacji między urządzeniami
+    i — w odróżnieniu od edycji treści — nie unieważnia odznaki weryfikacji IRZplus.
+    """
+    return crud.save_listing_jarmark(db, _listing_or_404(db, listing_id), payload)
+
+
 @router.post("/listings/{listing_id}/publish", response_model=schemas.ListingRead)
 def publish_listing(listing_id: int, db: Session = Depends(get_db)):
     """Publikuje ogłoszenie (wymagania F12 i F14).

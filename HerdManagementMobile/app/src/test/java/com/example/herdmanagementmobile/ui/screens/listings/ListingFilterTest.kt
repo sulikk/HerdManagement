@@ -62,10 +62,11 @@ class ListingFilterTest {
     }
 
     @Test
-    fun `sprzedane i wycofane sa razem jako zakonczone`() {
+    fun `zakonczone to tylko sprzedane, a wycofane wracaja do szkicow`() {
         assertTrue(ListingGroup.CLOSED.accepts(ListingStatus.SOLD))
-        assertTrue(ListingGroup.CLOSED.accepts(ListingStatus.WITHDRAWN))
+        assertTrue(!ListingGroup.CLOSED.accepts(ListingStatus.WITHDRAWN))
         assertTrue(!ListingGroup.CLOSED.accepts(ListingStatus.DRAFT))
+        assertTrue(ListingGroup.DRAFTS.accepts(ListingStatus.WITHDRAWN))
     }
 
     @Test
