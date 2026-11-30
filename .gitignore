@@ -31,7 +31,7 @@ htmlcov/
 .pyre/
 .pytype/
 
-# Konfiguracje środowiskowe (sekrety!)
+# Konfiguracje środowiskowe
 .env
 .env.*
 !.env.example
@@ -104,7 +104,7 @@ google-services.json
 *.xdv
 
 # =============================================================
-#  MATERIAŁY LOKALNE (instrukcje API, specyfikacje — poza repo)
+#  MATERIAŁY LOKALNE
 # =============================================================
 docs/
 
