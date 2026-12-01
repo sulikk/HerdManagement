@@ -16,7 +16,6 @@ import javax.inject.Inject
 
 enum class ChatAuthor { USER, ASSISTANT, SYSTEM }
 
-/** Charakter wpisu systemowego, określający jego ikonę i kolor. */
 enum class MessageTone { NEUTRAL, SUCCESS, REJECTED, ERROR }
 
 data class ChatEntry(
@@ -33,7 +32,6 @@ data class AssistantState(
     val pending: AssistantAction? = null,
     val error: String? = null,
 ) {
-    /** Określa, czy użytkownik nie wysłał jeszcze żadnej wiadomości. */
     val fresh: Boolean get() = entries.none { it.author == ChatAuthor.USER }
 
     /** Blokada wprowadzania podczas oczekiwania na odpowiedź lub decyzję użytkownika. */
@@ -88,7 +86,6 @@ class AssistantViewModel @Inject constructor(
 
     fun send() = ask(_state.value.input)
 
-    /** Wysyła wiadomość o podanej treści. */
     fun ask(message: String) {
         val text = message.trim()
         if (text.isEmpty() || _state.value.inputBlocked) return
@@ -102,7 +99,7 @@ class AssistantViewModel @Inject constructor(
         }
     }
 
-    /** Przekazuje decyzję użytkownika dotyczącą zaproponowanej akcji (wymaganie F12). */
+    /** Przekazuje decyzję użytkownika dotyczącą zaproponowanej akcji. */
     fun decide(approved: Boolean) {
         val id = conversationId ?: return
         if (_state.value.pending == null) return

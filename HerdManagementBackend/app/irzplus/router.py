@@ -62,7 +62,6 @@ def logowanie(body: LoginRequest):
 
 @router.get("/zwierze/api/prod/zwierzetaProducenta", response_model=list[ZwierzeIndywidualneDTO])
 def pobierz_zwierzeta_producenta(_producent: str = Depends(wymagany_token)):
-    """Zwraca listę zwierząt zarejestrowanych w systemie IRZ."""
     return store.list_animals()
 
 

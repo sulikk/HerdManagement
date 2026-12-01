@@ -20,7 +20,6 @@ import com.example.herdmanagementmobile.domain.model.ListingStatus
 import java.text.NumberFormat
 import java.util.Locale
 
-/** Zwraca etykietę statusu ogłoszenia. */
 fun ListingStatus.label(): String = when (this) {
     ListingStatus.DRAFT -> "Szkic"
     ListingStatus.PUBLISHED -> "Opublikowane"
@@ -33,7 +32,7 @@ private val priceFormat: NumberFormat = NumberFormat.getCurrencyInstance(Locale.
 fun formatPrice(value: Double): String = priceFormat.format(value)
 
 /**
- * Odznaka „dane potwierdzone w IRZplus” (wymaganie F14). Brak potwierdzenia jest
+ * Odznaka „dane potwierdzone w IRZplus”. Brak potwierdzenia jest
  * sygnalizowany jawnie.
  */
 @Composable

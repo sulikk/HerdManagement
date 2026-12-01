@@ -120,7 +120,6 @@ class SyncPuller @Inject constructor(
         )
     }
 
-    /** Zwraca zdalne identyfikatory rekordów obecnych w porcji, pogrupowane według encji. */
     private fun liveRemoteIds(changes: SyncChangesDto): Map<String, Set<Long>> = mapOf(
         SyncContract.Entity.ANIMAL to changes.animals.mapTo(mutableSetOf()) { it.id },
         SyncContract.Entity.EVENT to changes.events.mapTo(mutableSetOf()) { it.id },

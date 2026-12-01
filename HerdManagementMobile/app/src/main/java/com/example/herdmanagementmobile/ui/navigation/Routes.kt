@@ -8,10 +8,18 @@ sealed class Route(val path: String) {
         fun build(animalId: Long): String = "animals/$animalId"
     }
 
-    data object AnimalForm : Route("animals/form?animalId={animalId}") {
+    /**
+     * Formularz zwierzęcia. Podanie `animalId` oznacza edycję, a `earTag` — nową sztukę
+     * z numerem wpisanym z góry (np. po zeskanowaniu kolczyka spoza stada).
+     */
+    data object AnimalForm : Route("animals/form?animalId={animalId}&earTag={earTag}") {
         const val ARG = "animalId"
-        fun build(animalId: Long? = null): String =
-            if (animalId == null) "animals/form" else "animals/form?animalId=$animalId"
+        const val ARG_EAR_TAG = "earTag"
+        fun build(animalId: Long? = null, earTag: String? = null): String = when {
+            animalId != null -> "animals/form?animalId=$animalId"
+            earTag != null -> "animals/form?earTag=$earTag"
+            else -> "animals/form"
+        }
     }
 
     data object EventForm : Route("animals/{animalId}/events/new") {
@@ -30,6 +38,21 @@ sealed class Route(val path: String) {
 
     data object Nfc : Route("nfc")
 
+    /** Obchód: seryjne skanowanie kolczyków i akcja wykonywana na całej grupie. */
+    data object Round : Route("round")
+
+    /** Leczenie (np. szczepienie) zapisywane jednocześnie dla grupy sztuk z obchodu. */
+    data object GroupTreatment : Route("round/treatment?ids={ids}") {
+        const val ARG_IDS = "ids"
+        fun build(animalIds: List<Long>): String = "round/treatment?ids=${animalIds.joinToString(",")}"
+    }
+
+    /** Ubycie grupy sztuk do jednej siedziby (np. kilka byków do jednego skupu). */
+    data object GroupDeparture : Route("round/departure?ids={ids}") {
+        const val ARG_IDS = "ids"
+        fun build(animalIds: List<Long>): String = "round/departure?ids=${animalIds.joinToString(",")}"
+    }
+
     data object Compliance : Route("compliance")
 
     data object Settings : Route("settings")
@@ -38,7 +61,6 @@ sealed class Route(val path: String) {
 
     data object Assistant : Route("assistant")
 
-    /** Lista ogłoszeń sprzedażowych. */
     data object Listings : Route("listings")
 
     data object ListingDetail : Route("listings/{listingId}") {
@@ -48,7 +70,7 @@ sealed class Route(val path: String) {
 
     /**
      * Formularz ogłoszenia wywoływany w kontekście zwierzęcia, co umożliwia wstępne
-     * wypełnienie pól (wymaganie F13). Podanie `listingId` oznacza edycję.
+     * wypełnienie pól. Podanie `listingId` oznacza edycję.
      */
     data object ListingForm : Route("animals/{animalId}/listings/form?listingId={listingId}") {
         const val ARG_ANIMAL = "animalId"
@@ -61,3 +83,7 @@ sealed class Route(val path: String) {
             }
     }
 }
+
+/** Odczytuje listę identyfikatorów zwierząt z argumentu trasy grupowej (`1,2,3`). */
+fun parseAnimalIds(raw: String?): List<Long> =
+    raw.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.distinct()

@@ -27,7 +27,6 @@ object EarTag {
         return checkDigit(digits.substring(0, 11)) == digits[11].digitToInt()
     }
 
-    /** Oblicza cyfrę kontrolną dla 11 cyfr (seria i numer zwierzęcia). */
     fun checkDigit(first11Digits: String): Int {
         require(first11Digits.length == 11 && first11Digits.all { it.isDigit() }) {
             "Oczekiwano 11 cyfr, otrzymano: $first11Digits"

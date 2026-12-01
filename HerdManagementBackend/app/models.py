@@ -14,7 +14,6 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# Alias używany w definicjach kolumn.
 _utcnow = utcnow
 
 
@@ -47,7 +46,7 @@ class ListingStatus(str, Enum):
     """Status ogłoszenia sprzedażowego.
 
     Ogłoszenie powstaje jako ``DRAFT``, a przejście do ``PUBLISHED`` wymaga odrębnego
-    wywołania (wymaganie F12).
+    wywołania.
     """
 
     DRAFT = "draft"
@@ -57,7 +56,7 @@ class ListingStatus(str, Enum):
 
 
 class SyncedMixin:
-    """Znacznik ostatniej modyfikacji wykorzystywany w synchronizacji przyrostowej (wymaganie N5).
+    """Znacznik ostatniej modyfikacji wykorzystywany w synchronizacji przyrostowej.
 
     Kolumna dopuszcza wartość NULL, co umożliwia jej dodanie do istniejącej bazy przez
     ``add_missing_columns``; dla takich wierszy przyjmowana jest wartość ``created_at``.
@@ -169,7 +168,7 @@ class Listing(SyncedMixin, Base):
     status: Mapped[ListingStatus] = mapped_column(SAEnum(ListingStatus), default=ListingStatus.DRAFT)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    # Odznaka „dane potwierdzone w IRZplus” (wymaganie F14)
+    # Odznaka „dane potwierdzone w IRZplus”
     irz_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     irz_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Przyczyna negatywnego wyniku weryfikacji.

@@ -8,6 +8,7 @@ import com.example.herdmanagementmobile.domain.model.ComplianceItem
 import com.example.herdmanagementmobile.domain.model.IrzStatus
 import com.example.herdmanagementmobile.domain.model.allowsRemoval
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,10 +21,11 @@ class EventRepository @Inject constructor(
     fun observeForAnimal(animalId: Long): Flow<List<AnimalEvent>> =
         eventDao.observeForAnimal(animalId).map { list -> list.map(EventEntity::toDomain) }
 
+    suspend fun forAnimal(animalId: Long): List<AnimalEvent> = observeForAnimal(animalId).first()
+
     fun observePending(): Flow<List<AnimalEvent>> =
         eventDao.observePending().map { list -> list.map(EventEntity::toDomain) }
 
-    /** Zwraca zdarzenia niepotwierdzone przez IRZplus jako pozycje widoku zgodności. */
     fun observeComplianceItems(): Flow<List<ComplianceItem>> =
         eventDao.observeUnconfirmed().map { rows ->
             rows.map { row ->
@@ -40,11 +42,7 @@ class EventRepository @Inject constructor(
             }
         }
 
-    /**
-     * Zapisuje zdarzenie lokalnie i kolejkuje jego zapis w backendzie.
-     *
-     * @param submitToIrz `true` wyłącznie po potwierdzeniu zgłoszenia przez użytkownika (wymaganie F12).
-     */
+    /** @param submitToIrz `true` wyłącznie po potwierdzeniu zgłoszenia przez użytkownika. */
     suspend fun add(event: AnimalEvent, submitToIrz: Boolean): Long {
         val id = eventDao.insert(
             EventEntity(
@@ -63,13 +61,7 @@ class EventRepository @Inject constructor(
         return id
     }
 
-    /**
-     * Usuwa zdarzenie niezapisane w rejestrze (zob. [allowsRemoval]) i kolejkuje jego
-     * usunięcie w backendzie. Reguła jest weryfikowana w repozytorium, niezależnie
-     * od warstwy interfejsu.
-     *
-     * @return `false`, gdy zdarzenia nie można usunąć.
-     */
+    /** Usuwa zdarzenie niezapisane w rejestrze ([allowsRemoval]); `false`, gdy nie wolno. */
     suspend fun delete(eventId: Long): Boolean {
         val event = eventDao.getById(eventId) ?: return false
         if (!event.irzStatus.allowsRemoval) return false

@@ -6,7 +6,6 @@ import com.example.herdmanagementmobile.domain.model.IrzStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
-import java.time.LocalDateTime
 
 @Serializable
 data class EventDto(

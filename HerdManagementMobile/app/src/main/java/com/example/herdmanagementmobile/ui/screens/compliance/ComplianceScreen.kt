@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,8 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,19 +58,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.herdmanagementmobile.domain.model.ComplianceItem
 import com.example.herdmanagementmobile.domain.model.DeadlineText
-import com.example.herdmanagementmobile.domain.model.EventType
 import com.example.herdmanagementmobile.domain.model.IrzStatus
 import com.example.herdmanagementmobile.domain.model.allowsRemoval
+import com.example.herdmanagementmobile.domain.model.label
+import com.example.herdmanagementmobile.domain.text.zgloszen
+import com.example.herdmanagementmobile.ui.common.dayFormat
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-
-private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
 /**
- * Ekran terminów zgłoszeń do IRZplus (wymaganie F10). Zawiera podsumowanie liczbowe
- * oraz listę zdarzeń pogrupowaną według pilności. Pilność jest sygnalizowana
- * jednocześnie kolorem, ikoną i tekstem, co zapewnia dostępność dla osób
- * z zaburzeniami widzenia barw.
+ * Terminy zgłoszeń do IRZplus. Pilność jest sygnalizowana kolorem, ikoną i tekstem
+ * jednocześnie, by była czytelna także przy zaburzeniach widzenia barw.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -83,7 +79,6 @@ fun ComplianceScreen(
     val state by viewModel.state.collectAsState()
     val today = LocalDate.now()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    // Usunięcie zgłoszenia wymaga potwierdzenia.
     var pendingDelete by remember { mutableStateOf<ComplianceItem?>(null) }
     var confirmClearRejected by remember { mutableStateOf(false) }
 
@@ -176,7 +171,7 @@ fun ComplianceScreen(
             title = { Text("Usunąć wszystkie odrzucone?") },
             text = {
                 Text(
-                    "Z ewidencji zniknie $count ${zgloszenia(count)} odrzucone przez IRZplus. " +
+                    "Z ewidencji zniknie $count ${zgloszen(count)} odrzucone przez IRZplus. " +
                         "Żaden wpis w rejestrze nie zostanie zmieniony, bo żadne z nich nie " +
                         "zostało tam przyjęte.\n\nTej operacji nie da się cofnąć.",
                 )
@@ -211,7 +206,6 @@ private fun TabLabel(label: String, count: Int, highlight: Boolean) {
     }
 }
 
-/** Lista zdarzeń oczekujących na zgłoszenie. */
 @Composable
 private fun WaitingTab(
     items: List<ComplianceItem>,
@@ -278,7 +272,7 @@ private fun RejectedTab(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "${items.size} ${zgloszenia(items.size)} odrzucone przez IRZplus",
+                        text = "${items.size} ${zgloszen(items.size)} odrzucone przez IRZplus",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onErrorContainer,
@@ -316,7 +310,6 @@ private fun RejectedTab(
     }
 }
 
-/** Podsumowanie liczby zgłoszeń zaległych, pilnych i terminowych. */
 @Composable
 private fun Summary(overdue: Int, urgent: Int, onTime: Int) {
     Card(
@@ -334,8 +327,8 @@ private fun Summary(overdue: Int, urgent: Int, onTime: Int) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = when {
-                    overdue > 0 -> "$overdue ${zgloszenia(overdue)} po ustawowym terminie"
-                    urgent > 0 -> "$urgent ${zgloszenia(urgent)} do wysłania w ciągu 2 dni"
+                    overdue > 0 -> "$overdue ${zgloszen(overdue)} po ustawowym terminie"
+                    urgent > 0 -> "$urgent ${zgloszen(urgent)} do wysłania w ciągu 2 dni"
                     else -> "Wszystko w terminie"
                 },
                 style = MaterialTheme.typography.titleMedium,
@@ -559,20 +552,3 @@ private fun EmptyTab(
     }
 }
 
-/** Zwraca odmianę rzeczownika „zgłoszenie” dla podanej liczby. */
-private fun zgloszenia(count: Int): String {
-    val last = count % 10
-    val lastTwo = count % 100
-    return when {
-        count == 1 -> "zgłoszenie"
-        last in 2..4 && lastTwo !in 12..14 -> "zgłoszenia"
-        else -> "zgłoszeń"
-    }
-}
-
-private fun EventType.label(): String = when (this) {
-    EventType.BIRTH -> "Urodzenie"
-    EventType.ARRIVAL -> "Przybycie"
-    EventType.DEPARTURE -> "Ubycie"
-    EventType.DEATH -> "Padnięcie"
-}

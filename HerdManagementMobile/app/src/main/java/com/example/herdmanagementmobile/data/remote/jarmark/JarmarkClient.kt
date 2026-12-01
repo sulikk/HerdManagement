@@ -7,7 +7,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import retrofit2.HttpException
 import javax.inject.Inject
@@ -24,10 +23,8 @@ class JarmarkApiException(
     message: String,
 ) : Exception(message)
 
-/** Wynik kontroli ogłoszenia (`integrity-check`). */
 data class IntegrityResult(val passed: Boolean, val outcome: String, val reasons: List<String>)
 
-/** Wynik publikacji. */
 data class PublishResult(val status: String, val publishedAt: String?, val expiresAt: String?)
 
 /**
@@ -75,7 +72,6 @@ class JarmarkClient @Inject constructor(
         return response.requireString("listing_id") to response.requireString("version")
     }
 
-    /** Aktualizuje szkic; zwraca nową wersję. */
     suspend fun patchDraft(listingId: String, body: JsonObject): String =
         authorized { api.patchListing(it, listingId, body) }.requireString("version")
 
@@ -143,7 +139,6 @@ class JarmarkClient @Inject constructor(
         }
     }
 
-    /** Wykonuje wywołanie z tokenem; po 401 odświeża token i ponawia raz. */
     private suspend fun <T> authorized(call: suspend (String) -> T): T {
         val token = auth.accessToken()
         return try {

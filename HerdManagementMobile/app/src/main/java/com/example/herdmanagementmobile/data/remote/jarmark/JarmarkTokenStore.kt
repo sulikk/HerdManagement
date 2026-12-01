@@ -22,7 +22,6 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Sesja konta jarmark.pl zapisana na urządzeniu. */
 @Serializable
 data class JarmarkSession(
     val accessToken: String,

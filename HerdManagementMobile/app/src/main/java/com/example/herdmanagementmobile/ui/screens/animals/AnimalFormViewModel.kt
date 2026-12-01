@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
 
-/** Pole formularza, do którego trafia wynik skanowania. */
 enum class ScanTarget { EAR_TAG, MOTHER }
 
 data class AnimalFormState(
@@ -69,7 +68,10 @@ class AnimalFormViewModel @Inject constructor(
                 }
             }
         } else {
-            // Domyślna siedziba stada pochodzi z ustawień gospodarstwa.
+            // Numer zeskanowany na liście stada trafia od razu do formularza nowej sztuki.
+            handle.get<String>(Route.AnimalForm.ARG_EAR_TAG)
+                ?.takeIf { it.isNotBlank() }
+                ?.let(::onEarTagChange)
             viewModelScope.launch {
                 val default = farmSettings.current().holdingNumber
                 _state.update { if (it.herdId.isBlank()) it.copy(herdId = default) else it }
@@ -96,7 +98,6 @@ class AnimalFormViewModel @Inject constructor(
         handle[SCAN_TARGET_KEY] = target.name
     }
 
-    /** Przypisuje wynik skanowania do pola, które go zażądało. */
     fun onScanned(value: String) {
         val target = handle.get<String>(SCAN_TARGET_KEY)
             ?.let { runCatching { ScanTarget.valueOf(it) }.getOrNull() }
@@ -130,7 +131,6 @@ class AnimalFormViewModel @Inject constructor(
             _state.update { it.copy(birthDateError = "Data urodzenia nie może być z przyszłości.") }
             return
         }
-        // Błąd kolczyka matki jest prezentowany bezpośrednio pod jego polem.
         if (s.motherEarTag.isNotBlank() && !EarTag.isValidFormat(s.motherEarTag)) {
             _state.update { it.copy(motherError = "Format: PL + 12 cyfr") }
             return
@@ -152,7 +152,6 @@ class AnimalFormViewModel @Inject constructor(
                 it.copy(isSaving = true, saveError = null, earTagError = null, motherError = null)
             }
 
-            // Weryfikacja unikalności kolczyka przed zapisem do bazy.
             val existing = repository.getByEarTag(s.earTag)
             if (existing != null && existing.id != animalId) {
                 _state.update {

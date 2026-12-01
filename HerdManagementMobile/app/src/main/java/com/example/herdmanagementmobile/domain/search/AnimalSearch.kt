@@ -3,10 +3,8 @@ package com.example.herdmanagementmobile.domain.search
 import com.example.herdmanagementmobile.domain.model.Animal
 import java.time.LocalDate
 
-/** Kryterium sortowania listy zwierząt. */
 enum class AnimalSortField { EAR_TAG, NAME, BREED, BIRTH_DATE }
 
-/** Kryterium i kierunek sortowania listy zwierząt. */
 data class AnimalSort(
     val field: AnimalSortField = AnimalSortField.EAR_TAG,
     val ascending: Boolean = true,
@@ -16,11 +14,7 @@ data class AnimalSort(
         if (next == field) copy(ascending = !ascending) else AnimalSort(next, ascending = true)
 }
 
-/**
- * Filtruje listę zwierząt według fragmentu numeru kolczyka, imienia lub rasy
- * i sortuje ją według [sort]. Operacja jest wykonywana w pamięci, bez zapytań do bazy
- * (wymaganie N4).
- */
+/** Filtruje zwierzęta po fragmencie kolczyka, imienia lub rasy i sortuje według [sort]. */
 fun List<Animal>.searchAndSort(query: String, sort: AnimalSort): List<Animal> =
     filter { it.matches(query) }.sortedWith(sort.comparator())
 

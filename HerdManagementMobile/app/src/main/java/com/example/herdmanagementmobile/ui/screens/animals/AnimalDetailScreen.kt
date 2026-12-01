@@ -59,27 +59,20 @@ import com.example.herdmanagementmobile.domain.model.Animal
 import com.example.herdmanagementmobile.domain.model.AnimalEvent
 import com.example.herdmanagementmobile.domain.model.ComplianceItem
 import com.example.herdmanagementmobile.domain.model.DeadlineText
-import com.example.herdmanagementmobile.domain.model.EventType
 import com.example.herdmanagementmobile.domain.model.IrzStatus
-import com.example.herdmanagementmobile.domain.model.allowsRemoval
-import com.example.herdmanagementmobile.domain.model.Sex
 import com.example.herdmanagementmobile.domain.model.Treatment
+import com.example.herdmanagementmobile.domain.model.Withdrawal
+import com.example.herdmanagementmobile.domain.model.allowsRemoval
+import com.example.herdmanagementmobile.domain.model.label
 import com.example.herdmanagementmobile.domain.stats.AgeGroup
 import com.example.herdmanagementmobile.ui.common.SectionCard
+import com.example.herdmanagementmobile.ui.common.dayFormat
 import com.example.herdmanagementmobile.ui.screens.events.IrzSubmitDialog
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-
-private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
 private enum class DetailTab { DANE, ZDARZENIA, LECZENIA }
 
-/**
- * Karta zwierzęcia podzielona na zakładki. Zdarzenia i leczenia prezentowane są
- * w leniwych listach pogrupowanych według lat. Ostrzeżenie o trwającej karencji
- * jest widoczne niezależnie od wybranej zakładki.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnimalDetailScreen(
@@ -122,7 +115,6 @@ fun AnimalDetailScreen(
             )
         },
         floatingActionButton = {
-            // Przycisk dodawania dotyczy aktywnej zakładki.
             if (animal != null && tab != DetailTab.DANE) {
                 ExtendedFloatingActionButton(
                     onClick = {
@@ -249,7 +241,6 @@ fun AnimalDetailScreen(
     }
 }
 
-/** Nagłówek karty z numerem kolczyka i imieniem, widoczny niezależnie od zakładki. */
 @Composable
 private fun IdentityHeader(state: AnimalDetailState, animal: Animal) {
     Column(
@@ -319,10 +310,7 @@ private fun formatAge(months: Long): String {
 /** Ostrzeżenie o trwającej karencji, w czasie której mleko i mięso nie mogą trafić do obrotu. */
 @Composable
 private fun WithdrawalBanner(treatments: List<Treatment>) {
-    val today = LocalDate.now()
-    val until = treatments.mapNotNull { it.withdrawalUntil }
-        .filter { it.isAfter(today) }
-        .maxOrNull() ?: return
+    val until = Withdrawal.activeUntil(treatments, LocalDate.now()) ?: return
 
     Row(
         modifier = Modifier
@@ -440,7 +428,6 @@ private fun EventsTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        // Margines dolny zapobiega zasłanianiu ostatniej pozycji przez przycisk FAB.
         contentPadding = PaddingValues(bottom = 88.dp),
     ) {
         events.groupBy { it.eventDate.year }.forEach { (year, inYear) ->
@@ -574,8 +561,7 @@ private fun TreatmentsTab(treatments: List<Treatment>) {
 
 @Composable
 private fun TreatmentRow(treatment: Treatment) {
-    val today = LocalDate.now()
-    val inWithdrawal = treatment.withdrawalUntil?.isAfter(today) == true
+    val inWithdrawal = Withdrawal.isActive(treatment.withdrawalUntil, LocalDate.now())
 
     Column(
         modifier = Modifier
@@ -638,7 +624,6 @@ private fun TreatmentRow(treatment: Treatment) {
     }
 }
 
-/** Przyklejony nagłówek grupy pozycji z danego roku. */
 @Composable
 private fun YearHeader(year: Int) {
     Text(
@@ -680,7 +665,6 @@ private fun DetailRow(label: String, value: String) {
     }
 }
 
-/** Zwraca nazwę grupy użytkowej zwierzęcia. */
 private fun AgeGroup.label(animal: Animal): String = when (this) {
     AgeGroup.CALVES -> "Cielę"
     AgeGroup.HEIFERS -> "Jałówka"
@@ -689,19 +673,6 @@ private fun AgeGroup.label(animal: Animal): String = when (this) {
     AgeGroup.BULLS -> "Buhaj"
     AgeGroup.OTHER_SEX -> "Płeć nieokreślona"
     AgeGroup.UNKNOWN_AGE -> animal.sex.label()
-}
-
-private fun Sex.label(): String = when (this) {
-    Sex.FEMALE -> "Samica"
-    Sex.MALE -> "Samiec"
-    Sex.OTHER -> "Inne"
-}
-
-private fun EventType.label(): String = when (this) {
-    EventType.BIRTH -> "Urodzenie"
-    EventType.ARRIVAL -> "Przybycie"
-    EventType.DEPARTURE -> "Ubycie"
-    EventType.DEATH -> "Padnięcie"
 }
 
 private fun IrzStatus.label(): String = when (this) {

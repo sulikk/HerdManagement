@@ -16,7 +16,6 @@ data class AssistantActionResult(
     val summary: String,
 )
 
-/** Wynik jednej tury rozmowy. */
 data class AssistantTurn(
     val conversationId: String,
     val reply: String,

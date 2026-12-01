@@ -16,8 +16,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,9 +27,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,23 +37,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.herdmanagementmobile.domain.model.Sex
+import com.example.herdmanagementmobile.domain.model.label
 import com.example.herdmanagementmobile.ui.common.DateField
+import com.example.herdmanagementmobile.ui.common.DatePickerModal
 import com.example.herdmanagementmobile.ui.common.SectionCard
-import com.example.herdmanagementmobile.ui.common.PastOrToday
-import com.example.herdmanagementmobile.ui.common.toLocalDate
-import java.time.LocalDate
-import java.time.ZoneOffset
 
-/**
- * Formularz dodawania i edycji zwierzęcia. Pola pogrupowano tematycznie, a akcje
- * skanowania umieszczono bezpośrednio przy polach, które wypełniają. Przycisk zapisu
- * znajduje się w dolnym pasku, dostępnym bez przewijania.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnimalFormScreen(
@@ -274,32 +262,11 @@ fun AnimalFormScreen(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = state.birthDate
-                ?.atStartOfDay(ZoneOffset.UTC)
-                ?.toInstant()
-                ?.toEpochMilli(),
-            selectableDates = PastOrToday,
+        DatePickerModal(
+            initial = state.birthDate,
+            onPick = viewModel::onBirthDateChange,
+            onDismiss = { showDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.onBirthDateChange(datePickerState.selectedDateMillis?.toLocalDate())
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Anuluj") }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
     }
 }
 
-private fun Sex.label(): String = when (this) {
-    Sex.FEMALE -> "Samica"
-    Sex.MALE -> "Samiec"
-    Sex.OTHER -> "Inne"
-}

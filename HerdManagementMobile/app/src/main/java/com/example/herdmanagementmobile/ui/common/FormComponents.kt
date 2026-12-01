@@ -58,7 +58,6 @@ fun SectionCard(
     }
 }
 
-/** Pole daty o wyglądzie pola tekstowego, otwierające okno wyboru daty. */
 @Composable
 fun DateField(
     label: String,

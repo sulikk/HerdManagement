@@ -90,11 +90,6 @@ class SyncStateRepository @Inject constructor(
         context.syncDataStore.edit { it[errorKey] = message }
     }
 
-    /** Wymusza pobranie pełnej migawki przy następnej synchronizacji. */
-    suspend fun reset() {
-        context.syncDataStore.edit { it.remove(lastPullKey) }
-    }
-
     private fun readPullState(prefs: Preferences) = PullState(
         lastPullAt = prefs[pulledAtKey]?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
         error = prefs[errorKey],

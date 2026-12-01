@@ -138,7 +138,6 @@ def audit():
 
 
 def _plain_text(content: Any) -> str:
-    """Zwraca tekst wiadomości z pominięciem bloków narzędziowych."""
     if isinstance(content, str):
         return content.strip()
     parts: list[str] = []

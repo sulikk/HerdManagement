@@ -56,7 +56,7 @@ class ListingFormViewModel @Inject constructor(
         viewModelScope.launch { prefill() }
     }
 
-    /** Wypełnia formularz danymi karty zwierzęcia z bazy lokalnej (wymaganie F13). */
+    /** Wypełnia formularz danymi karty zwierzęcia z bazy lokalnej. */
     private suspend fun prefill() {
         val draft = repository.draftFor(animalId)
         if (draft == null) {
@@ -98,7 +98,7 @@ class ListingFormViewModel @Inject constructor(
 
     fun dismissError() = _state.update { it.copy(error = null) }
 
-    /** Zapisuje ogłoszenie jako szkic; publikacja wymaga odrębnej decyzji (wymaganie F12). */
+    /** Zapisuje ogłoszenie jako szkic; publikacja wymaga odrębnej decyzji. */
     fun save(onSaved: (Long) -> Unit) {
         val current = _state.value
         val price = current.price.replace(',', '.').trim().toDoubleOrNull()

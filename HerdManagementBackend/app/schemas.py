@@ -140,7 +140,7 @@ class ListingRead(ListingBase, JarmarkState):
 
 
 class ListingDraft(BaseModel):
-    """Dane karty zwierzęcia do wstępnego wypełnienia formularza ogłoszenia (wymaganie F13)."""
+    """Dane karty zwierzęcia do wstępnego wypełnienia formularza ogłoszenia."""
 
     animal_id: int
     ear_tag: str
@@ -157,7 +157,7 @@ class ListingDraft(BaseModel):
 
 
 class ListingVerification(BaseModel):
-    """Wynik weryfikacji ogłoszenia w rejestrze IRZplus (wymaganie F14)."""
+    """Wynik weryfikacji ogłoszenia w rejestrze IRZplus."""
 
     listing_id: int
     irz_verified: bool

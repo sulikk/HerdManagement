@@ -26,10 +26,8 @@ enum class AgeGroup {
     /** Byczki i opasy — samce od odsadzenia do [HerdStats.ADULT_MONTHS] miesięcy. */
     YOUNG_BULLS,
 
-    /** Krowy — samice dorosłe. */
     COWS,
 
-    /** Buhaje — samce dorosłe. */
     BULLS,
 
     /** Zwierzęta o nieokreślonej płci, powyżej wieku cielęcego. */
@@ -39,7 +37,6 @@ enum class AgeGroup {
     UNKNOWN_AGE,
 }
 
-/** Liczba zdarzeń zmieniających stan stada w danym miesiącu. */
 data class MonthlyMovement(
     val month: YearMonth,
     val births: Int = 0,
@@ -68,9 +65,7 @@ data class ReportingStats(
         get() = if (total == 0) null else (onTime * 100) / total
 }
 
-/** Zagregowane statystyki stada prezentowane na ekranie statystyk. */
 data class HerdStats(
-    /** Liczba zwierząt obecnych w stadzie. */
     val inHerd: Int,
     /** Liczba zwierząt, których ostatnim zdarzeniem jest ubycie lub padnięcie. */
     val leftHerd: Int,
@@ -85,9 +80,7 @@ data class HerdStats(
     val irzStatusCounts: Map<IrzStatus, Int>,
     /** Średni wiek zwierząt w miesiącach; `null`, gdy brak dat urodzenia. */
     val averageAgeMonths: Int? = null,
-    /** Liczebność według płci, niezależnie od wieku. */
     val sexCounts: Map<Sex, Int> = emptyMap(),
-    /** Terminowość zgłoszeń do IRZplus. */
     val reporting: ReportingStats = ReportingStats(),
 ) {
     val movementTotals: MonthlyMovement
@@ -110,7 +103,6 @@ data class HerdStats(
     }
 }
 
-/** Oblicza statystyki stada na podstawie zwierząt, zdarzeń i leczeń. */
 object HerdStatistics {
 
     private val CLOSING = setOf(EventType.DEPARTURE, EventType.DEATH)
@@ -154,7 +146,6 @@ object HerdStatistics {
         )
     }
 
-    /** Oblicza średni wiek zwierząt z podaną datą urodzenia. */
     private fun averageAgeMonths(animals: List<Animal>, today: LocalDate): Int? {
         val ages = animals.mapNotNull { animal ->
             animal.birthDate?.let { ChronoUnit.MONTHS.between(it, today) }
@@ -186,7 +177,6 @@ object HerdStatistics {
         return last == null || last.type !in CLOSING
     }
 
-    /** Przypisuje zwierzę do grupy wiekowo-płciowej według stanu na dzień [today]. */
     fun ageGroup(animal: Animal, today: LocalDate): AgeGroup {
         val birth = animal.birthDate ?: return AgeGroup.UNKNOWN_AGE
         val months = ChronoUnit.MONTHS.between(birth, today)

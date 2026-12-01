@@ -17,10 +17,8 @@ import javax.inject.Singleton
 class JarmarkAuthRequiredException(message: String = "Zaloguj się do jarmark.pl w ustawieniach.") :
     Exception(message)
 
-/** Konto jarmark.pl połączone z aplikacją. */
 data class JarmarkAccount(val email: String?)
 
-/** Przebieg logowania prezentowany w interfejsie. */
 sealed interface JarmarkLoginState {
     data object Idle : JarmarkLoginState
     data object InProgress : JarmarkLoginState

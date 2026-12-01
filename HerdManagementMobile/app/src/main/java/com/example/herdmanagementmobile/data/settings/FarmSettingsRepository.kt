@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Ustawienia gospodarstwa współdzielone przez całą aplikację. */
 data class FarmSettings(
     val producerNumber: String,
     val holdingNumber: String,
@@ -23,11 +22,7 @@ data class FarmSettings(
 
 private val Context.farmDataStore by preferencesDataStore(name = "farm_settings")
 
-/**
- * Przechowuje numer producenta i numer siedziby stada. Wartości są używane jako dane
- * domyślne zwierząt oraz parametry zgłoszeń do IRZplus. Wartości początkowe są
- * demonstracyjne i zgodne z danymi symulatora.
- */
+/** Numer producenta i siedziby stada — domyślne dane zwierząt i parametry zgłoszeń do IRZplus. */
 @Singleton
 class FarmSettingsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -55,7 +50,6 @@ class FarmSettingsRepository @Inject constructor(
         }
     }
 
-    /** Zapisuje dane używane w ogłoszeniach sprzedażowych (jarmark.pl). */
     suspend fun updateMarketplace(locationLabel: String, contactRoute: String) {
         context.farmDataStore.edit { prefs ->
             prefs[locationKey] = locationLabel

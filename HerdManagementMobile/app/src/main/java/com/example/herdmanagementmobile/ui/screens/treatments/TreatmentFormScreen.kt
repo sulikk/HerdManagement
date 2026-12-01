@@ -12,8 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,9 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,33 +31,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.herdmanagementmobile.domain.model.DeadlineText
+import com.example.herdmanagementmobile.domain.text.sztuk
 import com.example.herdmanagementmobile.ui.common.DateField
+import com.example.herdmanagementmobile.ui.common.DatePickerModal
+import com.example.herdmanagementmobile.ui.common.NotBefore
 import com.example.herdmanagementmobile.ui.common.SectionCard
-import com.example.herdmanagementmobile.ui.common.PastOrToday
-import com.example.herdmanagementmobile.ui.common.toLocalDate
+import com.example.herdmanagementmobile.ui.screens.round.GroupMembersCard
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 private enum class DatePickerTarget { TREATMENT, WITHDRAWAL }
 
-/**
- * Formularz leczenia (wymaganie F3). Po wyborze daty końca karencji prezentowany jest
- * czas jej trwania.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TreatmentFormScreen(
-    onSaved: () -> Unit,
+    onSaved: (count: Int) -> Unit,
     onCancel: () -> Unit,
     viewModel: TreatmentFormViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
+    val members by viewModel.members.collectAsState()
     var activePicker by remember { mutableStateOf<DatePickerTarget?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Dodaj leczenie") },
+                title = { Text(if (viewModel.isGroup) "Leczenie grupowe" else "Dodaj leczenie") },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wróć")
@@ -85,7 +79,13 @@ fun TreatmentFormScreen(
                         enabled = !state.isSaving && state.drug.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Zapisz leczenie")
+                        Text(
+                            if (viewModel.isGroup) {
+                                "Zapisz dla ${members.size} ${sztuk(members.size)}"
+                            } else {
+                                "Zapisz leczenie"
+                            },
+                        )
                     }
                 }
             }
@@ -99,6 +99,13 @@ fun TreatmentFormScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (viewModel.isGroup) {
+                GroupMembersCard(
+                    members = members,
+                    hint = "Ten sam zabieg trafi do dokumentacji leczenia każdej z tych sztuk.",
+                )
+            }
+
             SectionCard(
                 title = "Zabieg",
                 hint = "Wpis trafia do dokumentacji leczenia gospodarstwa.",
@@ -176,47 +183,23 @@ fun TreatmentFormScreen(
         }
     }
 
-    activePicker?.let { target ->
-        val initialDate = when (target) {
-            DatePickerTarget.TREATMENT -> state.treatmentDate
-            DatePickerTarget.WITHDRAWAL -> state.withdrawalUntil ?: state.treatmentDate
-        }
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = initialDate
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli(),
-            // Ograniczenie do dat przeszłych dotyczy wyłącznie daty zabiegu.
-            selectableDates = if (target == DatePickerTarget.TREATMENT) {
-                PastOrToday
-            } else {
-                NotBeforeTreatment(state.treatmentDate)
-            },
+    when (activePicker) {
+        DatePickerTarget.TREATMENT -> DatePickerModal(
+            initial = state.treatmentDate,
+            onPick = viewModel::onDateChange,
+            onDismiss = { activePicker = null },
         )
-        DatePickerDialog(
-            onDismissRequest = { activePicker = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { millis ->
-                        val date = millis.toLocalDate()
-                        when (target) {
-                            DatePickerTarget.TREATMENT -> viewModel.onDateChange(date)
-                            DatePickerTarget.WITHDRAWAL -> viewModel.onWithdrawalChange(date)
-                        }
-                    }
-                    activePicker = null
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { activePicker = null }) { Text("Anuluj") }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
+        // Koniec karencji leży w przyszłości, ale nie przed dniem zabiegu.
+        DatePickerTarget.WITHDRAWAL -> DatePickerModal(
+            initial = state.withdrawalUntil ?: state.treatmentDate,
+            onPick = viewModel::onWithdrawalChange,
+            onDismiss = { activePicker = null },
+            selectableDates = NotBefore(state.treatmentDate),
+        )
+        null -> Unit
     }
 }
 
-/** Zwraca opis karencji: czas trwania i informację, czy nadal trwa. */
 private fun withdrawalSummary(state: TreatmentFormState): String {
     val days = state.withdrawalDays ?: return "Zostaw puste, jeśli lek nie wymaga karencji."
     val length = "Karencja potrwa $days ${DeadlineText.days(days)} od dnia zabiegu"
@@ -224,15 +207,4 @@ private fun withdrawalSummary(state: TreatmentFormState): String {
         if (until.isBefore(LocalDate.now())) " — już zakończona." else "."
     } ?: "."
     return length + remaining
-}
-
-/** Ogranicza wybór daty końca karencji do dni nie wcześniejszych niż data zabiegu. */
-@OptIn(ExperimentalMaterial3Api::class)
-private class NotBeforeTreatment(
-    private val treatmentDate: LocalDate,
-) : androidx.compose.material3.SelectableDates {
-    override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-        !utcTimeMillis.toLocalDate().isBefore(treatmentDate)
-
-    override fun isSelectableYear(year: Int): Boolean = year >= treatmentDate.year
 }

@@ -9,6 +9,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.example.herdmanagementmobile.domain.text.sztuk
 import com.example.herdmanagementmobile.ui.screens.animals.AnimalDetailScreen
 import com.example.herdmanagementmobile.ui.screens.animals.AnimalFormScreen
 import com.example.herdmanagementmobile.ui.screens.animals.AnimalListScreen
@@ -19,6 +20,8 @@ import com.example.herdmanagementmobile.ui.screens.listings.ListingDetailScreen
 import com.example.herdmanagementmobile.ui.screens.listings.ListingFormScreen
 import com.example.herdmanagementmobile.ui.screens.listings.ListingListScreen
 import com.example.herdmanagementmobile.ui.screens.nfc.NfcScreen
+import com.example.herdmanagementmobile.ui.screens.round.GroupDepartureScreen
+import com.example.herdmanagementmobile.ui.screens.round.RoundScreen
 import com.example.herdmanagementmobile.ui.screens.scanner.ScannerScreen
 import com.example.herdmanagementmobile.ui.screens.settings.SettingsScreen
 import com.example.herdmanagementmobile.ui.screens.statistics.StatisticsScreen
@@ -34,17 +37,63 @@ fun HerdNavHost(
         startDestination = Route.AnimalList.path,
         modifier = modifier,
     ) {
-        composable(Route.AnimalList.path) {
+        composable(Route.AnimalList.path) { entry ->
+            val scannedEarTag by entry.savedStateHandle
+                .getStateFlow<String?>(Route.Scanner.RESULT_EAR_TAG, null)
+                .collectAsState()
+
             AnimalListScreen(
                 onAnimalClick = { animalId ->
                     navController.navigate(Route.AnimalDetail.build(animalId))
                 },
-                onAddClick = {
-                    navController.navigate(Route.AnimalForm.build())
+                onAddClick = { earTag ->
+                    navController.navigate(Route.AnimalForm.build(earTag = earTag))
                 },
                 onSettingsClick = {
                     navController.navigate(Route.Settings.path)
                 },
+                onScanClick = { navController.navigate(Route.Scanner.path) },
+                onRoundClick = { navController.navigate(Route.Round.path) },
+                scannedEarTag = scannedEarTag,
+                onScanResultConsumed = {
+                    entry.savedStateHandle[Route.Scanner.RESULT_EAR_TAG] = null
+                },
+            )
+        }
+        composable(Route.Round.path) { entry ->
+            val result by entry.savedStateHandle
+                .getStateFlow<String?>(ROUND_RESULT, null)
+                .collectAsState()
+
+            RoundScreen(
+                onBack = { navController.popBackStack() },
+                onAnimalClick = { navController.navigate(Route.AnimalDetail.build(it)) },
+                onGroupTreatment = { navController.navigate(Route.GroupTreatment.build(it)) },
+                onGroupDeparture = { navController.navigate(Route.GroupDeparture.build(it)) },
+                resultMessage = result,
+                onResultConsumed = { entry.savedStateHandle[ROUND_RESULT] = null },
+            )
+        }
+        composable(
+            route = Route.GroupTreatment.path,
+            arguments = listOf(navArgument(Route.GroupTreatment.ARG_IDS) { type = NavType.StringType }),
+        ) {
+            TreatmentFormScreen(
+                onSaved = { count ->
+                    navController.finishRoundAction("Zapisano leczenie dla $count ${sztuk(count)}.")
+                },
+                onCancel = { navController.popBackStack() },
+            )
+        }
+        composable(
+            route = Route.GroupDeparture.path,
+            arguments = listOf(navArgument(Route.GroupDeparture.ARG_IDS) { type = NavType.StringType }),
+        ) {
+            GroupDepartureScreen(
+                onSaved = { count ->
+                    navController.finishRoundAction("Zapisano ubycie $count ${sztuk(count)}.")
+                },
+                onCancel = { navController.popBackStack() },
             )
         }
         composable(
@@ -82,6 +131,11 @@ fun HerdNavHost(
                 navArgument(Route.AnimalForm.ARG) {
                     type = NavType.LongType
                     defaultValue = -1L
+                },
+                navArgument(Route.AnimalForm.ARG_EAR_TAG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
                 },
             ),
         ) { entry ->
@@ -131,6 +185,12 @@ fun HerdNavHost(
                     navController.popBackStack()
                 },
                 onCancel = { navController.popBackStack() },
+                // NFC zastępuje skaner na stosie — wynik trafia do tego samego ekranu.
+                onUseNfc = {
+                    navController.navigate(Route.Nfc.path) {
+                        popUpTo(Route.Scanner.path) { inclusive = true }
+                    }
+                },
             )
         }
         composable(Route.Nfc.path) {
@@ -195,7 +255,6 @@ fun HerdNavHost(
         ) {
             ListingFormScreen(
                 onSaved = { listingId ->
-                    // Karta ogłoszenia umożliwia publikację (F12) i weryfikację w IRZplus (F14).
                     navController.navigate(Route.ListingDetail.build(listingId)) {
                         popUpTo(Route.ListingForm.path) { inclusive = true }
                     }
@@ -204,4 +263,12 @@ fun HerdNavHost(
             )
         }
     }
+}
+
+private const val ROUND_RESULT = "round_result"
+
+/** Wraca z formularza akcji grupowej do obchodu i przekazuje mu komunikat o wyniku. */
+private fun NavHostController.finishRoundAction(message: String) {
+    previousBackStackEntry?.savedStateHandle?.set(ROUND_RESULT, message)
+    popBackStack()
 }

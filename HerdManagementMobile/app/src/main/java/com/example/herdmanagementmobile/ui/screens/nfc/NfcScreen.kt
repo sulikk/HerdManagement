@@ -1,13 +1,7 @@
 package com.example.herdmanagementmobile.ui.screens.nfc
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
-import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
-import android.nfc.Tag
-import android.nfc.tech.Ndef
 import android.provider.Settings
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -43,12 +37,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,11 +50,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.herdmanagementmobile.domain.validation.EarTag
+import com.example.herdmanagementmobile.ui.common.rememberScanFeedback
 import kotlinx.coroutines.delay
 
 /**
- * Odczyt kolczyka elektronicznego przez wbudowany moduł NFC (wymaganie F6).
+ * Odczyt kolczyka elektronicznego przez wbudowany moduł NFC.
  *
  * Ekran informuje o ograniczeniu sprzętowym: typowe kolczyki bydlęce pracują w paśmie
  * LF 134 kHz (ISO 11784/11785), które nie jest obsługiwane przez moduły NFC smartfonów.
@@ -116,46 +108,31 @@ fun NfcScreen(
                     message = "Spróbuj ponownie po ponownym otwarciu ekranu.",
                 )
 
-                else -> ReaderActive(
-                    activity = activity,
-                    nfcAdapter = nfcAdapter,
-                    onScanned = onScanned,
-                )
+                else -> ReaderActive(onScanned = onScanned)
             }
         }
     }
 }
 
 @Composable
-private fun ReaderActive(
-    activity: Activity,
-    nfcAdapter: NfcAdapter,
-    onScanned: (String) -> Unit,
-) {
-    val onScannedState by rememberUpdatedState(onScanned)
+private fun ReaderActive(onScanned: (String) -> Unit) {
+    val feedback = rememberScanFeedback()
     var detected by remember { mutableStateOf(false) }
     var unreadable by remember { mutableStateOf(false) }
 
-    DisposableEffect(nfcAdapter) {
-        val callback = NfcAdapter.ReaderCallback { tag ->
-            if (detected) return@ReaderCallback
-            val payload = extractEarTagPayload(tag)
-            if (payload == null) {
-                // Odczytany znacznik nie zawiera numeru kolczyka.
-                activity.runOnUiThread { unreadable = true }
-                return@ReaderCallback
+    NfcEarTagReader(
+        onEarTag = { earTag ->
+            if (!detected) {
+                detected = true
+                feedback.success()
+                onScanned(earTag)
             }
-            detected = true
-            activity.runOnUiThread { onScannedState(payload) }
-        }
-        val flags = NfcAdapter.FLAG_READER_NFC_A or
-            NfcAdapter.FLAG_READER_NFC_B or
-            NfcAdapter.FLAG_READER_NFC_F or
-            NfcAdapter.FLAG_READER_NFC_V or
-            NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
-        nfcAdapter.enableReaderMode(activity, callback, flags, null)
-        onDispose { nfcAdapter.disableReaderMode(activity) }
-    }
+        },
+        onUnreadable = {
+            feedback.warning()
+            unreadable = true
+        },
+    )
 
     LaunchedEffect(unreadable) {
         if (unreadable) {
@@ -199,7 +176,6 @@ private fun ReaderActive(
     }
 }
 
-/** Pulsująca ikona sygnalizująca oczekiwanie na znacznik NFC. */
 @Composable
 private fun PulsingNfcIcon() {
     val transition = rememberInfiniteTransition(label = "nfc")
@@ -299,51 +275,4 @@ private fun Unavailable(
         Spacer(Modifier.height(24.dp))
         Button(onClick = onClick) { Text(label) }
     }
-}
-
-private fun extractEarTagPayload(tag: Tag): String? {
-    Ndef.get(tag)?.let { ndef ->
-        try {
-            ndef.connect()
-            ndef.ndefMessage?.records?.forEach { record ->
-                parseTextRecord(record)?.let { text ->
-                    EarTag.parseBarcode(text)?.let { return it }
-                }
-            }
-        } catch (_: Exception) {
-            // Błąd odczytu NDEF — zastosowanie identyfikatora UID znacznika.
-        } finally {
-            runCatching { ndef.close() }
-        }
-    }
-
-    val uidHex = tag.id.joinToString("") { "%02X".format(it) }
-    EarTag.parseBarcode(uidHex)?.let { return it }
-
-    val uidDecimal = tag.id.fold(0L) { acc, b -> acc * 256L + (b.toInt() and 0xFF) }
-    EarTag.parseBarcode(uidDecimal.toString())?.let { return it }
-    EarTag.parseBarcode(uidDecimal.toString().padStart(15, '0'))?.let { return it }
-
-    return null
-}
-
-private fun parseTextRecord(record: NdefRecord): String? {
-    if (record.tnf != NdefRecord.TNF_WELL_KNOWN ||
-        !record.type.contentEquals(NdefRecord.RTD_TEXT)
-    ) return null
-    val payload = record.payload
-    if (payload.isEmpty()) return null
-    val languageLength = payload[0].toInt() and 0x3F
-    val textStart = 1 + languageLength
-    if (textStart > payload.size) return null
-    return String(payload, textStart, payload.size - textStart, Charsets.UTF_8)
-}
-
-private fun Context.findActivity(): Activity? {
-    var ctx: Context = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
-    }
-    return null
 }

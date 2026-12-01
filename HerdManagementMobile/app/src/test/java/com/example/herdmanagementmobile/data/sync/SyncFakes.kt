@@ -18,10 +18,8 @@ import com.example.herdmanagementmobile.data.local.relation.ListingWithAnimal
 import com.example.herdmanagementmobile.data.remote.HerdApiService
 import com.example.herdmanagementmobile.data.remote.dto.AnimalDto
 import com.example.herdmanagementmobile.data.remote.dto.EventDto
-import com.example.herdmanagementmobile.data.remote.dto.InquiryDto
-import com.example.herdmanagementmobile.data.remote.dto.JarmarkStateDto
 import com.example.herdmanagementmobile.data.remote.dto.IrzResultDto
-import com.example.herdmanagementmobile.data.remote.dto.ListingDraftDto
+import com.example.herdmanagementmobile.data.remote.dto.JarmarkStateDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingVerificationDto
 import com.example.herdmanagementmobile.data.remote.dto.ListingWriteDto
@@ -75,7 +73,6 @@ class FakeApi(private val changes: SyncChangesDto) : HerdApiService {
     }
 
     // Pozostałe operacje nie są wykorzystywane przy pobieraniu zmian.
-    override suspend fun getListingDraft(animalId: Long): ListingDraftDto = unsupported()
     override suspend fun createListing(body: ListingWriteDto): ListingDto = unsupported()
     override suspend fun updateListing(id: Long, body: ListingWriteDto): ListingDto = unsupported()
     override suspend fun publishListing(id: Long): ListingDto = unsupported()
@@ -84,9 +81,7 @@ class FakeApi(private val changes: SyncChangesDto) : HerdApiService {
     override suspend fun verifyListing(id: Long): ListingVerificationDto = unsupported()
     override suspend fun updateListingJarmark(id: Long, body: JarmarkStateDto): ListingDto = unsupported()
     override suspend fun deleteListing(id: Long) = unsupported()
-    override suspend fun listInquiries(id: Long): List<InquiryDto> = unsupported()
     override suspend fun listAnimals(): List<AnimalDto> = unsupported()
-    override suspend fun getAnimal(id: Long): AnimalDto = unsupported()
     override suspend fun createAnimal(body: AnimalDto): AnimalDto = unsupported()
     override suspend fun updateAnimal(id: Long, body: AnimalDto): AnimalDto = unsupported()
     override suspend fun deleteAnimal(id: Long) = unsupported()
@@ -241,10 +236,6 @@ class FakeInquiryDao : InquiryDao {
         rows.remove(id)
     }
 
-    override fun observeForListing(listingId: Long): Flow<List<InquiryEntity>> =
-        flowOf(rows.values.filter { it.listingId == listingId })
-
-    override fun observeCount(): Flow<Int> = flowOf(rows.size)
 }
 
 class FakeSyncDao : SyncDao {

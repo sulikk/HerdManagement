@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,7 +28,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 
-/** Główne sekcje aplikacji prezentowane w dolnym pasku nawigacji. */
 private enum class Section(
     val route: Route,
     val label: String,
@@ -46,9 +46,24 @@ private enum class Section(
  */
 @Composable
 fun HerdShell(
+    openRoute: String? = null,
+    onRouteOpened: () -> Unit = {},
     navController: NavHostController = rememberNavController(),
     viewModel: ShellViewModel = hiltViewModel(),
 ) {
+    // Ekran wskazany przez powiadomienie: sekcja główna albo karta zwierzęcia.
+    LaunchedEffect(openRoute) {
+        val route = openRoute ?: return@LaunchedEffect
+        val section = Section.entries.firstOrNull { it.route.path == route }
+        if (section != null) {
+            navController.switchTo(section.route)
+        } else {
+            navController.switchTo(Route.AnimalList)
+            navController.navigate(route)
+        }
+        onRouteOpened()
+    }
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val onSection = Section.entries.any { section ->
@@ -69,7 +84,6 @@ fun HerdShell(
                             onClick = { navController.switchTo(section.route) },
                             label = { Text(section.label) },
                             icon = {
-                                // Licznik zgłoszeń wymagających reakcji.
                                 if (section == Section.COMPLIANCE && dueCount > 0) {
                                     BadgedBox(badge = { Badge { Text("$dueCount") } }) {
                                         Icon(section.icon, contentDescription = null)

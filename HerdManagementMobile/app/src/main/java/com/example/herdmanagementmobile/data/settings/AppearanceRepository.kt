@@ -23,7 +23,7 @@ enum class ThemeMode(val label: String) {
  * Ustawienia wyglądu aplikacji.
  *
  * @property highContrast monochromatyczny tryb wysokiego kontrastu przeznaczony do pracy
- *   w pełnym słońcu (wymaganie N2).
+ *   w pełnym słońcu.
  */
 data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -31,7 +31,6 @@ data class AppearanceSettings(
     /** Kolorystyka dynamiczna pobierana z tapety systemu (Material You, Android 12+). */
     val dynamicColor: Boolean = true,
 ) {
-    /** Określa, czy zastosować ciemny motyw przy danym ustawieniu systemowym. */
     fun darkTheme(systemInDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.SYSTEM -> systemInDark
         ThemeMode.LIGHT -> false

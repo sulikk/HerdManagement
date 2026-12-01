@@ -145,7 +145,6 @@ private enum class StatsTab(val label: String) {
     IRZ("IRZplus"),
 }
 
-/** Ekran statystyk stada podzielony na zakładki tematyczne. */
 @Composable
 private fun StatisticsContent(stats: HerdStats, modifier: Modifier = Modifier) {
     val colors = chartColors()
@@ -187,7 +186,6 @@ private fun StatisticsContent(stats: HerdStats, modifier: Modifier = Modifier) {
     }
 }
 
-/** Zakładka podsumowania z kluczowymi wskaźnikami stada. */
 @Composable
 private fun OverviewTab(stats: HerdStats) {
     val colors = chartColors()
@@ -255,7 +253,6 @@ private fun StructureTab(stats: HerdStats, colors: ChartColors) {
         title = "Grupy użytkowe",
         hint = "Podział według wieku i płci — tak jak opisuje się stado w hodowli.",
     ) {
-        // Kategorie opcjonalne są prezentowane wyłącznie, gdy nie są puste.
         val optional = setOf(AgeGroup.OTHER_SEX, AgeGroup.UNKNOWN_AGE)
         val rows = AgeGroup.entries
             .map { group -> group to (stats.ageGroups[group] ?: 0) }
@@ -332,7 +329,6 @@ private fun IrzTab(stats: HerdStats, colors: ChartColors) {
     }
 }
 
-/** Wyróżniona wartość liczbowa z podpisem. */
 @Composable
 private fun HeroNumber(value: String, label: String, caption: String) {
     Card(
@@ -352,7 +348,6 @@ private fun HeroNumber(value: String, label: String, caption: String) {
     }
 }
 
-/** Wartość liczbowa z podpisem, używana w wierszach podsumowań. */
 @Composable
 private fun Counter(label: String, value: Int, color: Color, prefix: String = "") {
     Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
@@ -369,7 +364,6 @@ private fun Counter(label: String, value: Int, color: Color, prefix: String = ""
     }
 }
 
-/** Formatuje wiek wyrażony w miesiącach jako lata i miesiące. */
 private fun Int?.asAge(): String {
     val months = this ?: return "—"
     val years = months / 12
@@ -434,7 +428,6 @@ private fun Caption(text: String) {
     )
 }
 
-/** Poziomy wykres słupkowy z etykietą i wartością przy każdym słupku. */
 @Composable
 private fun HorizontalBars(rows: List<Pair<String, Int>>, color: Color) {
     val maxValue = max(1, rows.maxOfOrNull { it.second } ?: 0)
@@ -588,7 +581,6 @@ private fun MovementChart(
         val scale = (mid - 4.dp.toPx()) / maxValue
         val radius = CornerRadius(4.dp.toPx())
 
-        // Wyróżnienie wybranego miesiąca.
         if (selected in movements.indices) {
             drawRect(
                 color = colors.grid.copy(alpha = 0.25f),
@@ -632,7 +624,6 @@ private fun MovementChart(
             }
         }
 
-        // Oś zerowa.
         drawLine(
             color = colors.grid,
             start = Offset(0f, mid),

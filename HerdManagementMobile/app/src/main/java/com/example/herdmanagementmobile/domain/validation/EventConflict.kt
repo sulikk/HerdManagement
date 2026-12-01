@@ -15,27 +15,18 @@ data class EventConflict(
     val kind: Kind,
     val conflictingDate: LocalDate,
 ) {
-    /** Określa, czy sprzeczność uniemożliwia zapis (zob. [Kind.blocking]). */
     val blocking: Boolean get() = kind.blocking
 
     /**
-     * Rodzaj sprzeczności wraz z jej wagą.
-     *
-     * Blokujące są wyłącznie sprzeczności bezwarunkowe: urodzenie i padnięcie występują
-     * jednokrotnie w życiu zwierzęcia. Pozostałe rodzaje wynikają z wnioskowania na
-     * podstawie ewidencji, która może być niepełna, a zdarzenia potwierdzone w rejestrze
-     * nie mogą zostać usunięte
-     * ([com.example.herdmanagementmobile.domain.model.allowsRemoval]). W tych przypadkach
-     * zgłaszane jest ostrzeżenie, a decyzja o zapisie należy do użytkownika.
+     * Blokują tylko sprzeczności bezwarunkowe — urodzenie i padnięcie zdarzają się raz.
+     * Pozostałe wynikają z ewidencji, która może być niepełna, więc są ostrzeżeniem.
      */
     enum class Kind(val blocking: Boolean) {
-        /** Zwierzę ma już zarejestrowane urodzenie. */
         ALREADY_BORN(blocking = true),
 
         /** Zwierzę przybyło z innej siedziby stada, więc nie urodziło się w gospodarstwie. */
         ALREADY_ARRIVED(blocking = false),
 
-        /** Zwierzę ma już zarejestrowane padnięcie. */
         ALREADY_DEAD(blocking = true),
 
         /** Zwierzę zostało już rozliczone jako ubyłe lub padłe. */

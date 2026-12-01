@@ -17,6 +17,7 @@ import com.example.herdmanagementmobile.data.remote.dto.TreatmentDto
 import com.example.herdmanagementmobile.data.remote.dto.toDto
 import com.example.herdmanagementmobile.data.remote.dto.toIrzResultDto
 import com.example.herdmanagementmobile.data.remote.dto.toStateDto
+import com.example.herdmanagementmobile.data.remote.dto.toWriteDto
 import com.example.herdmanagementmobile.data.remote.irzplus.IrzplusClient
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkPublisher
 import com.example.herdmanagementmobile.domain.model.IrzStatus
@@ -33,18 +34,11 @@ import java.time.Duration
 import java.time.LocalDateTime
 
 /**
- * Przetwarza kolejkę synchronizacji w kolejności FIFO.
+ * Przetwarza kolejkę synchronizacji (FIFO), a następnie pobiera zmiany z serwera.
  *
- * - Zwierzęta, zdarzenia, leczenia i ogłoszenia są przesyłane do backendu aplikacji
- *   z zachowaniem mapowania identyfikatorów lokalnych na zdalne.
- * - Zgłoszenie do IRZplus (IRZ_SUBMIT) trafia do kolejki wyłącznie po potwierdzeniu
- *   przez użytkownika. Wynik ustawia [IrzStatus] na CONFIRMED lub REJECTED i jest
- *   przekazywany do backendu osobnym wpisem IRZ_RESULT.
- *
- * Obsługa błędów ([classifySyncError]): błąd sieci jest ponawiany bez limitu, błąd
- * serwera do [SyncContract.MAX_RETRIES] razy, a błąd danych od razu oznacza wpis jako
- * FAILED. Ponowienia planuje osobne zadanie ([SyncManager.scheduleRetry]). Rekordy
- * nadrzędne nieobecne na serwerze (również po odpowiedzi 404) są odtwarzane z bazy lokalnej.
+ * Błąd sieci jest ponawiany bez limitu, błąd serwera do [SyncContract.MAX_RETRIES] razy,
+ * a błąd danych od razu kończy wpis jako FAILED ([classifySyncError]). Rekord nadrzędny
+ * nieobecny na serwerze (także po 404) jest odtwarzany z bazy lokalnej.
  */
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
@@ -97,12 +91,8 @@ class SyncWorker @AssistedInject constructor(
     }
 
     /**
-     * Pobiera zmiany wprowadzone po stronie serwera (m.in. przez asystenta LLM).
-     *
-     * Błąd pobierania nie przerywa synchronizacji, ponieważ znacznik `since` jest
-     * przesuwany dopiero po udanym zapisie i porcja zostanie pobrana przy kolejnym
-     * uruchomieniu. Wynik jest zapisywany w [SyncStateRepository] i prezentowany
-     * użytkownikowi.
+     * Błąd pobierania nie przerywa synchronizacji: znacznik `since` przesuwa się dopiero
+     * po udanym zapisie, więc ta sama porcja zostanie pobrana przy następnym uruchomieniu.
      */
     private suspend fun pullRemoteChanges() {
         try {
@@ -182,11 +172,7 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
-    /**
-     * Zwraca zdalny identyfikator zwierzęcia, w razie potrzeby tworząc rekord na serwerze.
-     *
-     * @return identyfikator zdalny lub `null`, gdy zwierzę zostało usunięte lokalnie.
-     */
+    /** Zdalny identyfikator zwierzęcia (tworzy rekord, jeśli trzeba); `null`, gdy usunięte lokalnie. */
     private suspend fun ensureRemoteAnimal(localId: Long): Long? {
         syncDao.remoteIdFor(SyncContract.Entity.ANIMAL, localId)?.let { return it }
         val dto = animalDao.getById(localId)?.toDomain()?.toDto() ?: return null
@@ -202,12 +188,7 @@ class SyncWorker @AssistedInject constructor(
         return remote.id
     }
 
-    /**
-     * Wykonuje [call] dla zdalnego identyfikatora zwierzęcia. Po odpowiedzi 404 odtwarza
-     * zwierzę na serwerze i jednokrotnie ponawia wywołanie.
-     *
-     * @return wynik wywołania lub `null`, gdy zwierzę zostało usunięte lokalnie.
-     */
+    /** Wykonuje [call]; po 404 odtwarza zwierzę na serwerze i ponawia raz. */
     private suspend fun <T> withRemoteAnimal(localAnimalId: Long, call: suspend (Long) -> T): T? {
         val remoteId = ensureRemoteAnimal(localAnimalId) ?: return null
         return try {
@@ -220,10 +201,7 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
-    /**
-     * Usuwa rekord po stronie serwera. Brak mapowania oznacza, że rekord nie został
-     * nigdy wysłany. Odpowiedź 404 jest traktowana jako sukces.
-     */
+    /** Brak mapowania oznacza rekord nigdy niewysłany; 404 traktowane jest jak sukces. */
     private suspend fun deleteRemote(
         entry: SyncQueueEntity,
         entity: String,
@@ -260,7 +238,6 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
-    /** Wykonuje akcję zmieniającą stan ogłoszenia (wycofanie, oznaczenie jako sprzedane). */
     private suspend fun listingAction(entry: SyncQueueEntity, call: suspend (Long) -> Any) {
         val localId = localIdOf(entry)
         val remoteId = ensureRemoteListing(localId) ?: return
@@ -274,11 +251,9 @@ class SyncWorker @AssistedInject constructor(
     }
 
     /**
-     * Publikuje ogłoszenie zatwierdzone przez użytkownika (wymagania F12 i F14).
-     *
-     * Backend ponownie weryfikuje dane w rejestrze i może odmówić publikacji (HTTP 409).
-     * Ponieważ status lokalny został zmieniony optymistycznie, odmowa przywraca szkic
-     * wraz z komunikatem. Odmowa ma charakter trwały, dlatego wpis kolejki nie jest ponawiany.
+     * Backend ponownie weryfikuje sztukę w IRZplus i może odmówić (409). Status lokalny
+     * zmieniono optymistycznie, więc odmowa przywraca szkic z komunikatem; dopiero po
+     * udanej publikacji ogłoszenie trafia do jarmark.pl.
      */
     private suspend fun publishListing(entry: SyncQueueEntity) {
         val localId = localIdOf(entry)
@@ -306,7 +281,6 @@ class SyncWorker @AssistedInject constructor(
             )
             return
         }
-        // Dane potwierdzone w IRZplus — dopiero teraz ogłoszenie jest wysyłane do jarmark.pl.
         if (listingDao.getById(localId)?.jarmark?.status == JarmarkStatus.SENDING) {
             syncManager.enqueueJarmarkPublish(localId)
         }
@@ -318,10 +292,7 @@ class SyncWorker @AssistedInject constructor(
         json.decodeFromString<ErrorDetail>(body).detail?.trim()?.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
-    /**
-     * Zleca weryfikację ogłoszenia w rejestrze IRZplus (wymaganie F14). Wynik jest
-     * zapisywany lokalnie bez oczekiwania na kolejne pobranie zmian.
-     */
+    /** Wynik weryfikacji zapisuje od razu lokalnie, bez czekania na pobranie zmian. */
     private suspend fun verifyListing(entry: SyncQueueEntity) {
         val localId = localIdOf(entry)
         val remoteId = ensureRemoteListing(localId) ?: return
@@ -336,10 +307,7 @@ class SyncWorker @AssistedInject constructor(
         )
     }
 
-    /**
-     * Wystawia ogłoszenie w jarmark.pl. Wpis z poprzednią nieudaną próbą (`retries > 0`)
-     * sprawdza w portalu, czy szkic nie powstał mimo zerwanego połączenia.
-     */
+    /** Ponowiona próba (`retries > 0`) sprawdza najpierw, czy szkic nie powstał mimo zerwanego połączenia. */
     private suspend fun publishToJarmark(entry: SyncQueueEntity) {
         val localId = localIdOf(entry)
         if (jarmark.publish(localId, retrying = entry.retries > 0)) pushJarmarkState(localId)
@@ -351,10 +319,7 @@ class SyncWorker @AssistedInject constructor(
         if (changed && payload.localId != null) pushJarmarkState(payload.localId)
     }
 
-    /**
-     * Przekazuje stan publikacji w jarmark.pl do backendu, aby był widoczny na innych
-     * urządzeniach i przetrwał ponowną instalację aplikacji.
-     */
+    /** Stan publikacji trafia na serwer, by przetrwał reinstalację i był widoczny na innych urządzeniach. */
     private suspend fun pushJarmarkState(localId: Long) {
         val state = listingDao.getById(localId)?.jarmark?.toStateDto() ?: return
         val remoteId = ensureRemoteListing(localId) ?: return
@@ -367,7 +332,6 @@ class SyncWorker @AssistedInject constructor(
         }
     }
 
-    /** Zwraca zdalny identyfikator ogłoszenia, w razie potrzeby tworząc rekord na serwerze. */
     private suspend fun ensureRemoteListing(localId: Long): Long? {
         syncDao.remoteIdFor(SyncContract.Entity.LISTING, localId)?.let { return it }
         val body = listingBody(localId) ?: return null
@@ -385,20 +349,10 @@ class SyncWorker @AssistedInject constructor(
         return remote.id
     }
 
-    /** Buduje treść żądania z lokalnego ogłoszenia, podstawiając zdalny identyfikator zwierzęcia. */
     private suspend fun listingBody(localId: Long): ListingWriteDto? {
         val listing = listingDao.getById(localId) ?: return null
         val remoteAnimalId = ensureRemoteAnimal(listing.animalId) ?: return null
-        return ListingWriteDto(
-            animalId = remoteAnimalId,
-            price = listing.price,
-            description = listing.description,
-            photoUri = listing.photoUri,
-            title = listing.title,
-            purpose = listing.purpose,
-            healthDocuments = listing.healthDocuments,
-            weightKg = listing.weightKg,
-        )
+        return listing.toDomain().copy(animalId = remoteAnimalId).toWriteDto()
     }
 
     private fun localIdOf(entry: SyncQueueEntity): Long =
@@ -410,12 +364,7 @@ class SyncWorker @AssistedInject constructor(
         ensureRemoteEvent(localId)
     }
 
-    /**
-     * Zwraca zdalny identyfikator zdarzenia, w razie potrzeby tworząc rekord na serwerze
-     * z bieżącego stanu lokalnego (wraz z wynikiem zgłoszenia IRZ).
-     *
-     * @return identyfikator zdalny lub `null`, gdy zdarzenie zostało usunięte lokalnie.
-     */
+    /** Tworzy rekord z bieżącego stanu lokalnego, łącznie z wynikiem zgłoszenia IRZ. */
     private suspend fun ensureRemoteEvent(localId: Long): Long? {
         syncDao.remoteIdFor(SyncContract.Entity.EVENT, localId)?.let { return it }
         val event = eventDao.getById(localId)?.toDomain() ?: return null
@@ -426,7 +375,6 @@ class SyncWorker @AssistedInject constructor(
         return created.id
     }
 
-    /** Wysyła zgłoszenie zdarzenia do IRZplus i zapisuje wynik lokalnie. */
     private suspend fun submitToIrz(entry: SyncQueueEntity) {
         val eventId = json.decodeFromString<LocalIdPayload>(entry.payload).localId
         val event = eventDao.getById(eventId)?.toDomain() ?: return
@@ -452,7 +400,6 @@ class SyncWorker @AssistedInject constructor(
         syncManager.enqueueIrzResult(eventId)
     }
 
-    /** Przekazuje wynik zgłoszenia IRZ do backendu aplikacji. */
     private suspend fun pushIrzResult(entry: SyncQueueEntity) {
         val eventId = json.decodeFromString<LocalIdPayload>(entry.payload).localId
         val event = eventDao.getById(eventId)?.toDomain() ?: return
@@ -489,11 +436,7 @@ class SyncWorker @AssistedInject constructor(
         )
     }
 
-    /**
-     * Zapisuje błąd wpisu kolejki.
-     *
-     * @return numer próby, dla której należy zaplanować ponowienie, lub 0, gdy wpis nie będzie ponawiany.
-     */
+    /** @return numer próby do zaplanowania ponowienia albo 0, gdy wpis nie będzie ponawiany. */
     private suspend fun handleError(entry: SyncQueueEntity, error: Exception): Int {
         val retries = entry.retries + 1
         val failed = when (classifySyncError(error)) {

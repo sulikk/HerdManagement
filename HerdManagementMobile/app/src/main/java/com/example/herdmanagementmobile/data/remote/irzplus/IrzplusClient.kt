@@ -10,12 +10,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Klient IRZplus. Zarządza uwierzytelnieniem, mapuje zdarzenie domenowe na dyspozycję
- * zgłoszenia i kieruje je do odpowiedniej operacji (urodzenie, przybycie, ubycie,
- * padnięcie). Token jest buforowany i odświeżany po odpowiedzi 401.
- *
- * Hasło jest stałą demonstracyjną; w środowisku produkcyjnym powinno pochodzić
- * z bezpiecznego magazynu (np. EncryptedSharedPreferences).
+ * Klient IRZplus: mapuje zdarzenie na zgłoszenie właściwego typu. Token jest buforowany
+ * i odświeżany po odpowiedzi 401.
  */
 @Singleton
 class IrzplusClient @Inject constructor(
@@ -51,7 +47,6 @@ class IrzplusClient @Inject constructor(
         }
     }
 
-    /** Wykonuje wywołanie z tokenem; po odpowiedzi 401 odświeża token i jednokrotnie ponawia. */
     private suspend fun <T> withBearer(block: suspend (String) -> T): T {
         return try {
             block("Bearer ${ensureToken()}")

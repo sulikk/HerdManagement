@@ -75,7 +75,6 @@ interface SyncDao {
     @Query("SELECT remoteId FROM id_mapping WHERE entity = :entity AND localId = :localId")
     suspend fun remoteIdFor(entity: String, localId: Long): Long?
 
-    /** Zwraca identyfikator lokalny odpowiadający zdalnemu; używane przy pobieraniu zmian. */
     @Query("SELECT localId FROM id_mapping WHERE entity = :entity AND remoteId = :remoteId")
     suspend fun localIdFor(entity: String, remoteId: Long): Long?
 

@@ -33,7 +33,6 @@ data class AnimalDetailState(
     val activeListingId: Long? = null,
     /** Określa, czy zwierzę znajduje się w stadzie (nie ubyło i nie padło). */
     val inHerd: Boolean = true,
-    /** Grupa wiekowo-płciowa zgodna z nazewnictwem statystyk. */
     val ageGroup: AgeGroup? = null,
     val ageMonths: Long? = null,
 )
@@ -77,7 +76,6 @@ class AnimalDetailViewModel @Inject constructor(
         initialValue = AnimalDetailState(),
     )
 
-    /** Zgłasza zdarzenie do IRZplus; wywoływane po potwierdzeniu w oknie dialogowym. */
     fun submitToIrz(eventId: Long) {
         viewModelScope.launch { eventRepository.submitToIrz(eventId) }
     }

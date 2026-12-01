@@ -10,7 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 
-/** Okno potwierdzenia zgłoszenia do IRZplus (wymaganie F12). */
+/** Okno potwierdzenia zgłoszenia do IRZplus. */
 @Composable
 fun IrzSubmitDialog(
     title: String,

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Żądanie wiadomości do asystenta LLM. Historia rozmowy i klucz API modelu
- * pozostają po stronie backendu (wymaganie N3).
+ * pozostają po stronie backendu.
  */
 @Serializable
 data class ChatRequestDto(

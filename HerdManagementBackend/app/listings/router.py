@@ -1,16 +1,8 @@
-"""Moduł publikacji ogłoszeń sprzedażowych.
+"""Ogłoszenia sprzedażowe.
 
-Realizowane wymagania:
-
-* F12 — ogłoszenie powstaje jako szkic (``draft``) i staje się widoczne dopiero
-  po wywołaniu ``POST /listings/{id}/publish``.
-* F13 — ``GET /animals/{animal_id}/listing-draft`` zwraca dane karty zwierzęcia
-  do wstępnego wypełnienia formularza.
-* F14 — ``POST /listings/{id}/verify`` porównuje kartę zwierzęcia z rejestrem
-  IRZplus i nadaje lub odbiera odznakę „dane potwierdzone w IRZplus”.
-
-Zapytania kupujących (``/listings/{id}/inquiries``) nie wymagają uwierzytelnienia
-i trafiają do aplikacji mobilnej przez synchronizację.
+Ogłoszenie powstaje jako szkic i staje się widoczne dopiero po ``POST /listings/{id}/publish``.
+``POST /listings/{id}/verify`` porównuje kartę zwierzęcia z rejestrem IRZplus i nadaje
+lub odbiera odznakę „dane potwierdzone w IRZplus”.
 """
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -47,7 +39,7 @@ def get_listing(listing_id: int, db: Session = Depends(get_db)):
 
 @router.get("/animals/{animal_id}/listing-draft", response_model=schemas.ListingDraft)
 def listing_draft(animal_id: int, db: Session = Depends(get_db)):
-    """Zwraca dane karty zwierzęcia do wstępnego wypełnienia formularza (wymaganie F13)."""
+    """Zwraca dane karty zwierzęcia do wstępnego wypełnienia formularza."""
     animal = crud.get_animal(db, animal_id)
     if animal is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Nie znaleziono zwierzęcia.")
@@ -105,11 +97,10 @@ def update_listing_jarmark(
 
 @router.post("/listings/{listing_id}/publish", response_model=schemas.ListingRead)
 def publish_listing(listing_id: int, db: Session = Depends(get_db)):
-    """Publikuje ogłoszenie (wymagania F12 i F14).
+    """Publikuje ogłoszenie po ponownej weryfikacji w IRZplus.
 
-    Publikacja wymaga pozytywnej weryfikacji w rejestrze IRZplus, wykonywanej ponownie
-    w chwili publikacji zamiast polegania na zapisanej odznace. Zapobiega to publikacji
-    ogłoszenia zwierzęcia, które w międzyczasie zostało rozliczone w rejestrze.
+    Weryfikacja jest powtarzana zamiast polegania na zapisanej odznace, bo sztuka mogła
+    w międzyczasie zostać rozliczona w rejestrze.
     """
     listing = _listing_or_404(db, listing_id)
     if listing.status == ListingStatus.PUBLISHED:
@@ -147,7 +138,7 @@ def mark_sold(listing_id: int, db: Session = Depends(get_db)):
 
 @router.post("/listings/{listing_id}/verify", response_model=schemas.ListingVerification)
 def verify_listing(listing_id: int, db: Session = Depends(get_db)):
-    """Porównuje dane zwierzęcia z rejestrem IRZplus i ustawia odznakę (wymaganie F14)."""
+    """Porównuje dane zwierzęcia z rejestrem IRZplus i ustawia odznakę."""
     listing = _listing_or_404(db, listing_id)
     result = _run_verification(db, listing)
 

@@ -14,6 +14,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -41,12 +42,36 @@ data class AnimalListState(
     val filtering: Boolean get() = query.isNotBlank()
 }
 
+/** Wynik wyszukania sztuki po zeskanowanym kolczyku. */
+sealed interface ScanLookup {
+    data class Found(val animalId: Long) : ScanLookup
+
+    /** Kolczyka nie ma w ewidencji — hodowca może od razu dodać sztukę. */
+    data class NotFound(val earTag: String) : ScanLookup
+}
+
 @HiltViewModel
 class AnimalListViewModel @Inject constructor(
-    repository: AnimalRepository,
+    private val repository: AnimalRepository,
     private val syncManager: SyncManager,
     syncState: SyncStateRepository,
 ) : ViewModel() {
+
+    private val _lookup = MutableStateFlow<ScanLookup?>(null)
+
+    /** Wynik ostatniego skanu; ekran zeruje go przez [onLookupHandled] po obsłużeniu. */
+    val lookup: StateFlow<ScanLookup?> = _lookup.asStateFlow()
+
+    fun onEarTagScanned(earTag: String) {
+        viewModelScope.launch {
+            val animal = repository.getByEarTag(earTag)
+            _lookup.value = if (animal != null) ScanLookup.Found(animal.id) else ScanLookup.NotFound(earTag)
+        }
+    }
+
+    fun onLookupHandled() {
+        _lookup.value = null
+    }
 
     private val query = MutableStateFlow("")
     private val sort = MutableStateFlow(AnimalSort())
@@ -64,7 +89,6 @@ class AnimalListViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AnimalListState())
 
-    /** Stan kolejki wysyłkowej oraz wynik pobierania zmian z serwera. */
     val syncStatus: StateFlow<SyncStatus> = combine(
         syncManager.observePendingCount(),
         syncManager.observeFailedCount(),
@@ -78,7 +102,6 @@ class AnimalListViewModel @Inject constructor(
 
     fun onSortSelected(field: AnimalSortField) = sort.update { it.select(field) }
 
-    /** Wyzwala synchronizację ręczną, ponawiając również nieudane wpisy. */
     fun syncNow() {
         viewModelScope.launch { syncManager.syncNow() }
     }

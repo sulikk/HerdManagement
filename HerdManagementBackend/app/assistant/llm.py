@@ -1,6 +1,6 @@
 """Warstwa dostępu do modelu językowego (SDK Anthropic).
 
-Klucz API jest przechowywany wyłącznie po stronie backendu (wymaganie N3).
+Klucz API jest przechowywany wyłącznie po stronie backendu.
 Protokół ``LlmClient`` umożliwia zastąpienie modelu atrapą w testach.
 """
 import os

@@ -1,4 +1,4 @@
-"""Synchronizacja przyrostowa między aplikacją mobilną a backendem (wymaganie N5).
+"""Synchronizacja przyrostowa między aplikacją mobilną a backendem.
 
 Umożliwia aplikacji pobranie zmian wprowadzonych poza urządzeniem, np. przez asystenta
 LLM. Endpoint zwraca rekordy zmienione po ``since`` (brak parametru oznacza pełną

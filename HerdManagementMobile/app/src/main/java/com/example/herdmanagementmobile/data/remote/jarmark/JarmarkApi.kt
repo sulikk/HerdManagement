@@ -40,7 +40,6 @@ data class UserInfo(
     val name: String? = null,
 )
 
-/** Serwer autoryzacji my.soft.house. */
 interface JarmarkAuthApi {
     @POST("oauth/token")
     suspend fun token(@Body body: TokenRequest): TokenResponse

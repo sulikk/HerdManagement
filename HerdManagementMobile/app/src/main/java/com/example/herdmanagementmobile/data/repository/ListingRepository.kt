@@ -2,25 +2,22 @@ package com.example.herdmanagementmobile.data.repository
 
 import com.example.herdmanagementmobile.data.local.dao.AnimalDao
 import com.example.herdmanagementmobile.data.local.dao.EventDao
-import com.example.herdmanagementmobile.domain.listing.AnimalOrigin
-import com.example.herdmanagementmobile.domain.listing.DescriptionFacts
-import com.example.herdmanagementmobile.domain.listing.ListingDescriptionWriter
-import com.example.herdmanagementmobile.domain.model.EventType
-import kotlinx.coroutines.flow.first
-import com.example.herdmanagementmobile.data.local.dao.InquiryDao
-import com.example.herdmanagementmobile.data.local.dao.SyncDao
 import com.example.herdmanagementmobile.data.local.dao.ListingDao
-import com.example.herdmanagementmobile.data.local.entity.InquiryEntity
+import com.example.herdmanagementmobile.data.local.dao.SyncDao
 import com.example.herdmanagementmobile.data.local.entity.ListingEntity
 import com.example.herdmanagementmobile.data.local.relation.ListingWithAnimal
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkListingMapper
 import com.example.herdmanagementmobile.data.sync.SyncManager
-import com.example.herdmanagementmobile.domain.model.Inquiry
+import com.example.herdmanagementmobile.domain.listing.AnimalOrigin
+import com.example.herdmanagementmobile.domain.listing.DescriptionFacts
+import com.example.herdmanagementmobile.domain.listing.ListingDescriptionWriter
+import com.example.herdmanagementmobile.domain.model.EventType
 import com.example.herdmanagementmobile.domain.model.JarmarkStatus
 import com.example.herdmanagementmobile.domain.model.Listing
 import com.example.herdmanagementmobile.domain.model.ListingDraft
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -28,15 +25,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Repozytorium ogłoszeń sprzedażowych w modelu offline-first.
- *
- * Zmiany są zapisywane w bazie lokalnej i kolejkowane do synchronizacji. Wynik
- * weryfikacji IRZplus oraz zapytania kupujących są pobierane synchronizacją.
+ * Ogłoszenia sprzedażowe w modelu offline-first: zmiany trafiają do bazy lokalnej
+ * i kolejki synchronizacji, a wynik weryfikacji IRZplus wraca synchronizacją.
  */
 @Singleton
 class ListingRepository @Inject constructor(
     private val listingDao: ListingDao,
-    private val inquiryDao: InquiryDao,
     private val syncDao: SyncDao,
     private val animalDao: AnimalDao,
     private val eventDao: EventDao,
@@ -47,12 +41,7 @@ class ListingRepository @Inject constructor(
     fun observeById(id: Long): Flow<Listing?> =
         listingDao.observeById(id).map { it?.toDomain() }
 
-    fun observeInquiries(listingId: Long): Flow<List<Inquiry>> =
-        inquiryDao.observeForListing(listingId).map { list -> list.map(InquiryEntity::toDomain) }
-
-    fun observeInquiryCount(): Flow<Int> = inquiryDao.observeCount()
-
-    /** Zwraca dane z lokalnej karty zwierzęcia do wstępnego wypełnienia formularza (wymaganie F13). */
+    /** Dane z karty zwierzęcia do wstępnego wypełnienia formularza ogłoszenia. */
     suspend fun draftFor(animalId: Long): ListingDraft? {
         val animal = animalDao.getById(animalId) ?: return null
         val existing = listingDao.getActiveForAnimal(animalId)
@@ -99,12 +88,8 @@ class ListingRepository @Inject constructor(
     }
 
     /**
-     * Publikuje ogłoszenie; wywoływane wyłącznie po potwierdzeniu użytkownika (wymaganie F12).
-     *
-     * Publikacja oznacza wystawienie w jarmark.pl ([onJarmark]), ale do portalu ogłoszenie
-     * trafia dopiero wtedy, gdy backend ponownie potwierdzi dane w IRZplus — wysyłkę do
-     * portalu kolejkuje [com.example.herdmanagementmobile.data.sync.SyncWorker] po udanej
-     * publikacji. Do tego czasu ogłoszenie ma w portalu stan „wysyłanie”.
+     * Publikuje ogłoszenie po potwierdzeniu użytkownika. Przy [onJarmark] ogłoszenie trafia
+     * do portalu dopiero, gdy backend ponownie potwierdzi dane w IRZplus (zob. `SyncWorker`).
      */
     suspend fun publish(id: Long, onJarmark: Boolean) {
         val current = listingDao.getById(id) ?: return
@@ -122,10 +107,7 @@ class ListingRepository @Inject constructor(
         syncManager.enqueueListingPublish(id)
     }
 
-    /**
-     * Wystawia opublikowane ogłoszenie w jarmark.pl. Wysyłka odbywa się w tle przez kolejkę
-     * offline; do tego czasu ogłoszenie ma stan „wysyłanie”.
-     */
+    /** Ponownie wysyła opublikowane ogłoszenie do jarmark.pl przez kolejkę offline. */
     suspend fun publishOnJarmark(id: Long) {
         val current = listingDao.getById(id) ?: return
         listingDao.update(
@@ -154,15 +136,11 @@ class ListingRepository @Inject constructor(
         syncManager.enqueueJarmarkRemove(id, remoteId, state.version)
     }
 
-    /** Zleca weryfikację ogłoszenia w rejestrze IRZplus (wymaganie F14). */
     suspend fun requestVerification(id: Long) {
         syncManager.enqueueListingVerify(id)
     }
 
-    /**
-     * Usuwa ogłoszenie lokalnie (wraz z zapytaniami) i kolejkuje usunięcie na serwerze.
-     * Mapowania zapytań są usuwane jawnie (zob. [SyncDao.deleteInquiryMappingsForListing]).
-     */
+    /** Mapowania zapytań nie podlegają kaskadzie, więc są usuwane jawnie przed wierszem. */
     suspend fun delete(id: Long) {
         // Identyfikator w portalu trafia do wpisu kolejki, bo wiersz zaraz zniknie z bazy.
         listingDao.getById(id)?.jarmark?.takeIf { it.existsRemotely }?.let { state ->

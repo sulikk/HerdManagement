@@ -46,11 +46,10 @@ data class ListingSort(
 data class ListingFilter(
     val query: String = "",
     val sort: ListingSort = ListingSort(),
-    /** Ogranicza listę do ogłoszeń z odznaką „dane potwierdzone w IRZplus” (wymaganie F14). */
+    /** Ogranicza listę do ogłoszeń z odznaką „dane potwierdzone w IRZplus”. */
     val verifiedOnly: Boolean = false,
 )
 
-/** Filtruje i sortuje ogłoszenia w obrębie jednej zakładki. */
 fun List<ListingWithAnimal>.applyFilter(filter: ListingFilter): List<ListingWithAnimal> =
     asSequence()
         .filter { !filter.verifiedOnly || it.irzVerified }

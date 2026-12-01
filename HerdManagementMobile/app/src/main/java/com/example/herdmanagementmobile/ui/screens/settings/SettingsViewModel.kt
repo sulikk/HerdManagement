@@ -2,13 +2,16 @@ package com.example.herdmanagementmobile.ui.screens.settings
 
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.herdmanagementmobile.data.reminders.ReminderNotifier
+import com.example.herdmanagementmobile.data.reminders.ReminderService
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAccount
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAuthManager
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkLoginState
-import androidx.lifecycle.viewModelScope
 import com.example.herdmanagementmobile.data.settings.AppearanceRepository
 import com.example.herdmanagementmobile.data.settings.AppearanceSettings
 import com.example.herdmanagementmobile.data.settings.FarmSettingsRepository
+import com.example.herdmanagementmobile.data.settings.ReminderSettingsRepository
 import com.example.herdmanagementmobile.data.settings.ThemeMode
 import com.example.herdmanagementmobile.domain.validation.HoldingNumber
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,18 +40,50 @@ class SettingsViewModel @Inject constructor(
     private val repository: FarmSettingsRepository,
     private val appearanceRepository: AppearanceRepository,
     private val jarmarkAuth: JarmarkAuthManager,
+    private val reminderSettings: ReminderSettingsRepository,
+    private val reminders: ReminderService,
+    private val notifier: ReminderNotifier,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsState())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
 
-    /** Ustawienia wyglądu; zmiany są zapisywane natychmiast. */
+    val remindersEnabled: StateFlow<Boolean> = reminderSettings.settings
+        .map { it.enabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** Czy system pozwala pokazywać powiadomienia (zgoda mogła zmienić się poza aplikacją). */
+    fun notificationsAllowed(): Boolean = notifier.canNotify()
+
+    fun setRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch { reminderSettings.setEnabled(enabled) }
+    }
+
+    fun checkRemindersNow(onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val today = reminders.today()
+            val message = when {
+                !remindersEnabled.value -> "Przypomnienia są wyłączone."
+                today.isEmpty -> "Dziś nic nie wymaga przypomnienia."
+                !notifier.canNotify() -> "Brak zgody na powiadomienia — włącz ją poniżej."
+                else -> {
+                    reminders.notifyNow()
+                    val parts = listOfNotNull(
+                        today.deadlines.size.takeIf { it > 0 }?.let { "zgłoszenia: $it" },
+                        today.withdrawalEnds.size.takeIf { it > 0 }?.let { "koniec karencji: $it" },
+                    )
+                    "Wysłano przypomnienie (${parts.joinToString(", ")})."
+                }
+            }
+            onResult(message)
+        }
+    }
+
     val appearance: StateFlow<AppearanceSettings> = appearanceRepository.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppearanceSettings())
 
     val jarmarkConfigured: Boolean get() = jarmarkAuth.isConfigured
 
-    /** Konto jarmark.pl połączone z aplikacją albo `null`. */
     val jarmarkAccount: StateFlow<JarmarkAccount?> = jarmarkAuth.account
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -80,7 +116,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Zwraca adres strony logowania jarmark.pl do otwarcia w przeglądarce. */
     suspend fun beginJarmarkLogin(): Uri = jarmarkAuth.beginLogin()
 
     fun acknowledgeJarmarkLogin() = jarmarkAuth.acknowledgeLoginState()

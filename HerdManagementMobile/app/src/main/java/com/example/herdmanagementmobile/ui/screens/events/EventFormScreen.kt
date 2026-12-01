@@ -19,8 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,18 +44,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.herdmanagementmobile.domain.model.DeadlineText
 import com.example.herdmanagementmobile.domain.model.EventType
+import com.example.herdmanagementmobile.domain.model.label
 import com.example.herdmanagementmobile.domain.validation.EventConflict
 import com.example.herdmanagementmobile.ui.common.DateField
+import com.example.herdmanagementmobile.ui.common.DatePickerModal
 import com.example.herdmanagementmobile.ui.common.SectionCard
-import com.example.herdmanagementmobile.ui.common.PastOrToday
+import com.example.herdmanagementmobile.ui.common.WithdrawalConfirmDialog
+import com.example.herdmanagementmobile.ui.common.WithdrawalText
+import com.example.herdmanagementmobile.ui.common.WithdrawalWarningCard
 import com.example.herdmanagementmobile.ui.common.dayFormat
-import com.example.herdmanagementmobile.ui.common.toLocalDate
-import java.time.ZoneOffset
 
-/**
- * Formularz zdarzenia zwierzęcego. Po wyborze daty prezentowany jest wyliczony
- * 7-dniowy termin zgłoszenia do IRZplus.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EventFormScreen(
@@ -70,6 +65,12 @@ fun EventFormScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showSubmitDialog by remember { mutableStateOf(false) }
     var showConflictDialog by remember { mutableStateOf(false) }
+    var showWithdrawalDialog by remember { mutableStateOf(false) }
+
+    // Po sprzeczności (albo bez niej) karencja wymaga osobnego potwierdzenia przed zgłoszeniem.
+    val continueAfterConflict = {
+        if (state.withdrawalUntil != null) showWithdrawalDialog = true else showSubmitDialog = true
+    }
 
     Scaffold(
         topBar = {
@@ -111,7 +112,7 @@ fun EventFormScreen(
                                 if (state.conflict != null) {
                                     showConflictDialog = true
                                 } else {
-                                    showSubmitDialog = true
+                                    continueAfterConflict()
                                 }
                             }
                         },
@@ -160,6 +161,13 @@ fun EventFormScreen(
                         },
                     )
                 }
+            }
+
+            state.withdrawalUntil?.let { until ->
+                WithdrawalWarningCard(
+                    title = WithdrawalText.until(until),
+                    message = "${WithdrawalText.CONSEQUENCE} ${WithdrawalText.TRANSFER}",
+                )
             }
 
             SectionCard(title = "Termin") {
@@ -249,9 +257,23 @@ fun EventFormScreen(
             dismissButton = {
                 TextButton(onClick = {
                     showConflictDialog = false
-                    showSubmitDialog = true
+                    continueAfterConflict()
                 }) { Text("Dodaj mimo to") }
             },
+        )
+    }
+
+    state.withdrawalUntil?.let { until ->
+        if (!showWithdrawalDialog) return@let
+        WithdrawalConfirmDialog(
+            title = "Sztuka w okresie karencji",
+            message = "${WithdrawalText.until(until)}. ${WithdrawalText.CONSEQUENCE}\n\n" +
+                "${WithdrawalText.TRANSFER}\n\nPotwierdź, że sztuka nie jedzie do rzeźni.",
+            onConfirm = {
+                showWithdrawalDialog = false
+                showSubmitDialog = true
+            },
+            onDismiss = { showWithdrawalDialog = false },
         )
     }
 
@@ -278,31 +300,14 @@ fun EventFormScreen(
     }
 
     if (showDatePicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = state.eventDate
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli(),
-            selectableDates = PastOrToday,
+        DatePickerModal(
+            initial = state.eventDate,
+            onPick = viewModel::onDateChange,
+            onDismiss = { showDatePicker = false },
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { viewModel.onDateChange(it.toLocalDate()) }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Anuluj") }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
     }
 }
 
-/** Ostrzeżenie o sprzeczności z ewidencją, wyświetlane po wyborze rodzaju zdarzenia. */
 @Composable
 private fun ConflictWarning(text: String) {
     Row(
@@ -371,14 +376,6 @@ private fun DeadlineHint(deadline: String, daysLeft: Long) {
     )
 }
 
-private fun EventType.label(): String = when (this) {
-    EventType.BIRTH -> "Urodzenie"
-    EventType.ARRIVAL -> "Przybycie"
-    EventType.DEPARTURE -> "Ubycie"
-    EventType.DEATH -> "Padnięcie"
-}
-
-/** Zwraca krótki opis rodzaju zdarzenia. */
 private fun EventType.hint(): String = when (this) {
     EventType.BIRTH -> "Urodzenie cielęcia w Twoim gospodarstwie."
     EventType.ARRIVAL -> "Zwierzę przyjechało do Ciebie z innej siedziby stada."

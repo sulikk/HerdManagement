@@ -129,15 +129,6 @@ data class InquiryEntity(
     val message: String,
     val createdAt: LocalDateTime,
 ) {
-    fun toDomain(): Inquiry = Inquiry(
-        id = id,
-        listingId = listingId,
-        buyer = buyer,
-        contact = contact,
-        message = message,
-        createdAt = createdAt,
-    )
-
     companion object {
         fun fromDomain(inquiry: Inquiry): InquiryEntity = InquiryEntity(
             id = inquiry.id,

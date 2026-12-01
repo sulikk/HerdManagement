@@ -9,7 +9,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LocalIdPayload(val localId: Long)
 
-/** Służy do odczytu samego pola `id` z treści wpisu zawierającej DTO. */
 @Serializable
 data class LocalIdOnly(val id: Long = 0L)
 
@@ -28,7 +27,6 @@ data class JarmarkRemovePayload(
 @Serializable
 data class ErrorDetail(val detail: String? = null)
 
-/** Stałe opisujące wpisy kolejki synchronizacji i parametry jej przetwarzania. */
 object SyncContract {
 
     object Entity {
@@ -50,13 +48,12 @@ object SyncContract {
         /** Przekazanie wyniku zgłoszenia IRZplus do backendu aplikacji. */
         const val IRZ_RESULT = "IRZ_RESULT"
 
-        /** Publikacja ogłoszenia, dodawana wyłącznie po potwierdzeniu użytkownika (wymaganie F12). */
+        /** Publikacja ogłoszenia, dodawana wyłącznie po potwierdzeniu użytkownika. */
         const val PUBLISH = "PUBLISH"
 
         const val WITHDRAW = "WITHDRAW"
         const val MARK_SOLD = "MARK_SOLD"
 
-        /** Weryfikacja ogłoszenia w rejestrze IRZplus (wymaganie F14). */
         const val VERIFY = "VERIFY"
 
         /** Wystawienie ogłoszenia w jarmark.pl, dodawane wyłącznie na żądanie użytkownika. */

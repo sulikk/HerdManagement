@@ -4,9 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.herdmanagementmobile.data.repository.EventRepository
+import com.example.herdmanagementmobile.data.repository.TreatmentRepository
 import com.example.herdmanagementmobile.domain.model.AnimalEvent
 import com.example.herdmanagementmobile.domain.model.ComplianceItem
 import com.example.herdmanagementmobile.domain.model.EventType
+import com.example.herdmanagementmobile.domain.model.Treatment
+import com.example.herdmanagementmobile.domain.model.Withdrawal
 import com.example.herdmanagementmobile.domain.validation.EventConflict
 import com.example.herdmanagementmobile.domain.validation.EventConflicts
 import com.example.herdmanagementmobile.domain.validation.HoldingNumber
@@ -36,9 +39,13 @@ data class EventFormState(
      * jeszcze wczytana (zob. [blocked]).
      */
     val conflict: EventConflict? = null,
+    /**
+     * Koniec karencji trwającej w dniu ubycia albo `null`. Wyliczany tylko dla ubycia —
+     * sztuka w karencji nie może trafić do uboju.
+     */
+    val withdrawalUntil: LocalDate? = null,
 ) {
 
-    /** Określa, czy zapis jest niemożliwy z powodu sprzeczności blokującej. */
     val blocked: Boolean get() = conflict?.blocking == true
     /** Określa, czy wymagany jest numer siedziby stada kontrahenta (przybycie, ubycie). */
     val requiresPartner: Boolean
@@ -54,6 +61,7 @@ data class EventFormState(
 class EventFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val eventRepository: EventRepository,
+    treatmentRepository: TreatmentRepository,
 ) : ViewModel() {
 
     private val animalId: Long = savedStateHandle.get<Long>(Route.EventForm.ARG_ANIMAL) ?: -1L
@@ -61,8 +69,9 @@ class EventFormViewModel @Inject constructor(
     private val _state = MutableStateFlow(EventFormState())
     val state: StateFlow<EventFormState> = _state.asStateFlow()
 
-    /** Historia zdarzeń zwierzęcia wykorzystywana do wykrywania sprzeczności. */
     private var existing: List<AnimalEvent> = emptyList()
+
+    private var treatments: List<Treatment> = emptyList()
 
     init {
         if (animalId > 0) {
@@ -72,17 +81,32 @@ class EventFormViewModel @Inject constructor(
                     _state.update { it.copy(conflict = EventConflicts.detect(it.type, events)) }
                 }
             }
+            viewModelScope.launch {
+                treatmentRepository.observeForAnimal(animalId).collectLatest { list ->
+                    treatments = list
+                    _state.update { it.withWithdrawal() }
+                }
+            }
         }
     }
+
+    private fun EventFormState.withWithdrawal(): EventFormState = copy(
+        withdrawalUntil = if (type == EventType.DEPARTURE) {
+            Withdrawal.activeUntil(treatments, eventDate)
+        } else {
+            null
+        },
+    )
 
     fun onTypeChange(type: EventType) = _state.update {
         it.copy(
             type = type,
             partnerError = null,
             conflict = EventConflicts.detect(type, existing),
-        )
+        ).withWithdrawal()
     }
-    fun onDateChange(date: LocalDate) = _state.update { it.copy(eventDate = date, dateError = null) }
+    fun onDateChange(date: LocalDate) =
+        _state.update { it.copy(eventDate = date, dateError = null).withWithdrawal() }
     fun onNotesChange(value: String) = _state.update { it.copy(notes = value) }
     fun onPartnerHoldingChange(value: String) =
         _state.update { it.copy(partnerHolding = value.uppercase(), partnerError = null) }
@@ -108,11 +132,7 @@ class EventFormViewModel @Inject constructor(
         return true
     }
 
-    /**
-     * Zapisuje zdarzenie.
-     *
-     * @param submitToIrz `true`, gdy użytkownik potwierdził zgłoszenie do IRZplus.
-     */
+    /** @param submitToIrz `true`, gdy użytkownik potwierdził zgłoszenie do IRZplus. */
     fun save(submitToIrz: Boolean, onSuccess: () -> Unit) {
         if (!validate()) return
         val s = _state.value

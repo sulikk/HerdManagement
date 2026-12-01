@@ -40,12 +40,10 @@ class ComplianceViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ComplianceState())
 
-    /** Usuwa zgłoszenie niezapisane w rejestrze. */
     fun delete(eventId: Long) {
         viewModelScope.launch { repository.delete(eventId) }
     }
 
-    /** Usuwa wszystkie zgłoszenia odrzucone przez rejestr. */
     fun deleteAllRejected() {
         val ids = state.value.rejected.map { it.eventId }
         viewModelScope.launch { ids.forEach { repository.delete(it) } }

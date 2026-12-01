@@ -61,12 +61,11 @@ class SyncManager @Inject constructor(
         enqueue(SyncContract.Entity.ANIMAL, SyncContract.Operation.DELETE, json.encodeToString(LocalIdPayload(localId)))
     }
 
-    /** Kolejkuje zapis zdarzenia w backendzie aplikacji, bez zgłaszania go do IRZplus. */
     suspend fun enqueueEventCreate(event: AnimalEvent) {
         enqueue(SyncContract.Entity.EVENT, SyncContract.Operation.CREATE, json.encodeToString(event.toDto()))
     }
 
-    /** Kolejkuje zgłoszenie zdarzenia do IRZplus; wywoływane wyłącznie po potwierdzeniu użytkownika (wymaganie F12). */
+    /** Kolejkuje zgłoszenie zdarzenia do IRZplus; wywoływane wyłącznie po potwierdzeniu użytkownika. */
     suspend fun enqueueIrzSubmit(eventId: Long) {
         enqueue(SyncContract.Entity.EVENT, SyncContract.Operation.IRZ_SUBMIT, json.encodeToString(LocalIdPayload(eventId)))
     }
@@ -101,7 +100,6 @@ class SyncManager @Inject constructor(
         enqueueListingAction(SyncContract.Operation.UPDATE, listing.id)
     }
 
-    /** Kolejkuje publikację ogłoszenia; wywoływane wyłącznie po potwierdzeniu użytkownika (wymaganie F12). */
     suspend fun enqueueListingPublish(localId: Long) {
         enqueueListingAction(SyncContract.Operation.PUBLISH, localId)
     }
@@ -114,7 +112,6 @@ class SyncManager @Inject constructor(
         enqueueListingAction(SyncContract.Operation.MARK_SOLD, localId)
     }
 
-    /** Kolejkuje weryfikację ogłoszenia w rejestrze IRZplus (wymaganie F14). */
     suspend fun enqueueListingVerify(localId: Long) {
         enqueueListingAction(SyncContract.Operation.VERIFY, localId)
     }
@@ -123,12 +120,10 @@ class SyncManager @Inject constructor(
         enqueueListingAction(SyncContract.Operation.DELETE, localId)
     }
 
-    /** Kolejkuje wystawienie ogłoszenia w jarmark.pl; wywoływane wyłącznie na żądanie użytkownika. */
     suspend fun enqueueJarmarkPublish(localId: Long) {
         enqueueListingAction(SyncContract.Operation.JARMARK_PUBLISH, localId)
     }
 
-    /** Kolejkuje usunięcie ogłoszenia z jarmark.pl. */
     suspend fun enqueueJarmarkRemove(localId: Long?, remoteId: String, version: String?) {
         enqueue(
             SyncContract.Entity.LISTING,

@@ -3,7 +3,6 @@ package com.example.herdmanagementmobile.data.remote.dto
 import com.example.herdmanagementmobile.domain.model.Inquiry
 import com.example.herdmanagementmobile.domain.model.JarmarkPublication
 import com.example.herdmanagementmobile.domain.model.Listing
-import com.example.herdmanagementmobile.domain.model.ListingDraft
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -71,20 +70,7 @@ fun JarmarkPublication.toStateDto(): JarmarkStateDto = JarmarkStateDto(
     message = message,
 )
 
-@Serializable
-data class ListingDraftDto(
-    @SerialName("animal_id") val animalId: Long,
-    @SerialName("ear_tag") val earTag: String,
-    val name: String? = null,
-    @SerialName("birth_date") val birthDate: String? = null,
-    val breed: String? = null,
-    val sex: String = "female",
-    @SerialName("herd_id") val herdId: String? = null,
-    @SerialName("suggested_description") val suggestedDescription: String,
-    @SerialName("existing_listing_id") val existingListingId: Long? = null,
-)
-
-/** Odpowiedź `POST /listings/{id}/verify` z wynikiem porównania z rejestrem (wymaganie F14). */
+/** Odpowiedź `POST /listings/{id}/verify` z wynikiem porównania z rejestrem IRZplus. */
 @Serializable
 data class ListingVerificationDto(
     @SerialName("listing_id") val listingId: Long,
@@ -139,15 +125,6 @@ fun Listing.toWriteDto(): ListingWriteDto = ListingWriteDto(
     purpose = purpose,
     healthDocuments = healthDocuments,
     weightKg = weightKg,
-)
-
-fun ListingDraftDto.toDomain(): ListingDraft = ListingDraft(
-    animalId = animalId,
-    earTag = earTag,
-    name = name,
-    breed = breed,
-    suggestedDescription = suggestedDescription,
-    existingListingId = existingListingId,
 )
 
 fun InquiryDto.toDomain(): Inquiry = Inquiry(

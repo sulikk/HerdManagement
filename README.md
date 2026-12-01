@@ -19,9 +19,16 @@ z serwerem, gdy tylko pojawi się połączenie.
 - Statystyki stada: liczebność, struktura płci i wieku, grupy użytkowe, rasy.
 
 ### Odczyt kolczyków
+- **Skanuj, żeby znaleźć** — zeskanowanie kolczyka na liście stada od razu otwiera kartę
+  sztuki. Gdy kolczyka nie ma w ewidencji, aplikacja proponuje dodanie sztuki z wpisanym
+  numerem.
+- **Obchód (skanowanie seryjne)** — kolejne kolczyki trafiają na listę, a potem jedną
+  akcją zapisuje się **leczenie grupowe** (np. szczepienie) albo **ubycie grupowe**
+  (np. kilka byków do jednego skupu). Sztuki spoza stada są automatycznie pomijane.
 - **Skaner aparatem** — kody kreskowe i QR z kolczyków urzędowych, z kontrolą cyfry
   kontrolnej numeru `PL` + 12 cyfr. Latarka do pracy w słabym świetle.
 - **NFC / RFID** — odczyt elektronicznych kolczyków zgodnych z ISO 11784/11785.
+- Każdy odczyt potwierdza **dźwięk i wibracja** — nie trzeba patrzeć w ekran.
 
 ### Zgłoszenia IRZplus
 - Urodzenie, przybycie, ubycie i padnięcie rejestrowane jednym formularzem
@@ -34,6 +41,15 @@ z serwerem, gdy tylko pojawi się połączenie.
 ### Leczenia i karencje
 - Rejestr zabiegów weterynaryjnych z lekiem i okresem karencji.
 - Aktywne karencje widoczne na karcie zwierzęcia.
+- **Ostrzeżenie o karencji przy sprzedaży** — ubycie sztuki w karencji wymaga
+  potwierdzenia, że nie trafi do uboju, a karta ogłoszenia przypomina o poinformowaniu
+  kupującego.
+
+### Przypomnienia
+- Codziennie o 7:00 powiadomienie o zgłoszeniach do IRZplus, którym kończy się termin
+  albo które rejestr odrzucił, oraz o ostatnim dniu karencji po leczeniu.
+- Dotknięcie powiadomienia otwiera właściwy ekran — terminy zgłoszeń albo kartę sztuki.
+- Przypomnienia działają na danych z telefonu, także bez zasięgu.
 
 ### Asystent
 Hodowca pisze zwyczajnie, np. *„które krowy mają jeszcze karencję?”* albo *„zapisz

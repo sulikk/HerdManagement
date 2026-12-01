@@ -1,6 +1,5 @@
 package com.example.herdmanagementmobile.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,7 @@ private val LightColorScheme = lightColorScheme(
 )
 
 /**
- * Monochromatyczna paleta wysokiego kontrastu (wymaganie N2), przeznaczona do pracy
+ * Monochromatyczna paleta wysokiego kontrastu, przeznaczona do pracy
  * w pełnym słońcu. Statusy w aplikacji nie są przekazywane wyłącznie kolorem,
  * dlatego paleta nie ogranicza prezentowanych informacji.
  */
@@ -84,7 +83,6 @@ fun HerdManagementMobileTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     /** Tryb wysokiego kontrastu; ma pierwszeństwo przed kolorystyką dynamiczną. */
     highContrast: Boolean = false,
-    /** Kolorystyka dynamiczna (Android 12+). */
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {

@@ -2,18 +2,20 @@ package com.example.herdmanagementmobile.ui.screens.listings
 
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAccount
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkAuthManager
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkListingInput
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkListingMapper
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkLoginState
-import com.example.herdmanagementmobile.data.settings.FarmSettingsRepository
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.example.herdmanagementmobile.data.repository.AnimalRepository
 import com.example.herdmanagementmobile.data.repository.ListingRepository
+import com.example.herdmanagementmobile.data.repository.TreatmentRepository
+import com.example.herdmanagementmobile.data.settings.FarmSettingsRepository
 import com.example.herdmanagementmobile.domain.model.Animal
 import com.example.herdmanagementmobile.domain.model.Listing
+import com.example.herdmanagementmobile.domain.model.Withdrawal
 import com.example.herdmanagementmobile.ui.navigation.Route
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,12 +26,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
-/** Ogłoszenie wraz z danymi zwierzęcia, którego dotyczy. */
 data class ListingDetail(
     val listing: Listing,
     val animal: Animal?,
@@ -40,6 +43,7 @@ data class ListingDetail(
 class ListingDetailViewModel @Inject constructor(
     private val repository: ListingRepository,
     animalRepository: AnimalRepository,
+    treatmentRepository: TreatmentRepository,
     farmSettings: FarmSettingsRepository,
     private val jarmarkAuth: JarmarkAuthManager,
     savedStateHandle: SavedStateHandle,
@@ -58,6 +62,20 @@ class ListingDetailViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /**
+     * Koniec trwającej karencji sprzedawanej sztuki albo `null`. Kupujący musi o niej
+     * wiedzieć, a sztuka nie może trafić do uboju przed jej końcem.
+     */
+    val withdrawalUntil: StateFlow<LocalDate?> = repository.observeById(listingId)
+        .flatMapLatest { listing ->
+            if (listing == null) {
+                flowOf(emptyList())
+            } else {
+                treatmentRepository.observeForAnimal(listing.animalId)
+            }
+        }
+        .map { Withdrawal.activeUntil(it, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -98,11 +116,7 @@ class ListingDetailViewModel @Inject constructor(
 
     fun dismissMessage() = _message.update { null }
 
-    /**
-     * Publikuje ogłoszenie po potwierdzeniu w oknie dialogowym (wymaganie F12). Publikacja
-     * to wystawienie w jarmark.pl — poprzedzone ponownym sprawdzeniem danych w IRZplus.
-     * Tylko w wersji bez skonfigurowanego portalu ogłoszenie pozostaje w aplikacji.
-     */
+    /** Bez skonfigurowanego portalu ogłoszenie zostaje wyłącznie w aplikacji. */
     fun publish() = viewModelScope.launch {
         repository.publish(listingId, onJarmark = jarmarkConfigured)
         _message.update {
@@ -132,7 +146,6 @@ class ListingDetailViewModel @Inject constructor(
         }
     }
 
-    /** Zleca weryfikację danych w rejestrze IRZplus (wymaganie F14); wynik jest pobierany synchronizacją. */
     fun verify() = viewModelScope.launch {
         repository.requestVerification(listingId)
         _message.update { "Wysłano do sprawdzenia w IRZplus. Odznaka pojawi się po odpowiedzi rejestru." }

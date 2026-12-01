@@ -16,13 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
@@ -32,7 +29,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -47,21 +43,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.herdmanagementmobile.data.local.relation.ListingWithAnimal
-import java.time.format.DateTimeFormatter
+import com.example.herdmanagementmobile.domain.text.ogloszen
+import com.example.herdmanagementmobile.ui.common.SearchField
+import com.example.herdmanagementmobile.ui.common.dayFormat
 
-private val dayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
-
-/**
- * Lista ogłoszeń sprzedażowych pogrupowana w zakładki według statusu (szkice,
- * opublikowane, zamknięte). Filtry działają w obrębie wybranej zakładki. Nowe
- * ogłoszenie tworzy się z karty zwierzęcia (wymaganie F13).
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListingListScreen(
@@ -153,29 +143,6 @@ private fun TabLabel(label: String, count: Int) {
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, onClear: () -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        singleLine = true,
-        placeholder = { Text("Szukaj: kolczyk, imię, rasa") },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = onClear) {
-                    Icon(Icons.Default.Clear, contentDescription = "Wyczyść wyszukiwanie")
-                }
-            }
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-    )
-}
-
-/** Pasek sortowania i filtra ogłoszeń zweryfikowanych. */
-@Composable
 private fun FilterRow(
     filter: ListingFilter,
     onSortSelected: (ListingSortField) -> Unit,
@@ -231,7 +198,7 @@ private fun FilterRow(
 private fun ResultCount(shown: Int, total: Int) {
     if (total == 0) return
     Text(
-        text = if (shown == total) "$total ${ogloszenia(total)}" else "Pokazano $shown z $total",
+        text = if (shown == total) "$total ${ogloszen(total)}" else "Pokazano $shown z $total",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -340,13 +307,3 @@ private fun CenteredNote(text: String) {
     }
 }
 
-/** Zwraca odmianę rzeczownika „ogłoszenie” dla podanej liczby. */
-private fun ogloszenia(count: Int): String {
-    val last = count % 10
-    val lastTwo = count % 100
-    return when {
-        count == 1 -> "ogłoszenie"
-        last in 2..4 && lastTwo !in 12..14 -> "ogłoszenia"
-        else -> "ogłoszeń"
-    }
-}

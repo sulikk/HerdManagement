@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -41,17 +42,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkConfig
 import com.example.herdmanagementmobile.data.remote.jarmark.JarmarkLoginState
 import com.example.herdmanagementmobile.domain.model.Animal
@@ -60,20 +59,18 @@ import com.example.herdmanagementmobile.domain.model.JarmarkStatus
 import com.example.herdmanagementmobile.domain.model.Listing
 import com.example.herdmanagementmobile.domain.model.ListingStatus
 import com.example.herdmanagementmobile.ui.common.SectionCard
+import com.example.herdmanagementmobile.ui.common.WithdrawalText
+import com.example.herdmanagementmobile.ui.common.WithdrawalWarningCard
 import com.example.herdmanagementmobile.ui.common.dayFormat
 import com.example.herdmanagementmobile.ui.common.openInBrowser
 import com.example.herdmanagementmobile.ui.common.openInCustomTab
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val stamp: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
-/**
- * Karta ogłoszenia sprzedażowego. Prowadzi przez kolejne etapy: weryfikację danych
- * w rejestrze IRZplus, wystawienie w portalu jarmark.pl i oznaczenie sprzedaży. Publikacja
- * wymaga wcześniejszej weryfikacji (wymagania F12 i F14) i odbywa się w portalu, a nie
- * tylko w aplikacji.
- */
+/** Karta ogłoszenia: weryfikacja w IRZplus, wystawienie w jarmark.pl i rozliczenie sprzedaży. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListingDetailScreen(
@@ -87,6 +84,7 @@ fun ListingDetailScreen(
     val jarmarkAccount by viewModel.jarmarkAccount.collectAsState()
     val jarmarkMissing by viewModel.jarmarkMissing.collectAsState()
     val jarmarkLogin by viewModel.jarmarkLogin.collectAsState()
+    val withdrawalUntil by viewModel.withdrawalUntil.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -166,6 +164,15 @@ fun ListingDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OfferHeader(listing = current.listing, animal = current.animal)
+            if (current.listing.status != ListingStatus.SOLD) {
+                withdrawalUntil?.let { until ->
+                    WithdrawalWarningCard(
+                        title = WithdrawalText.until(until),
+                        message = "Sztuka nie może trafić do uboju przed końcem karencji. " +
+                            "Poinformuj kupującego o leczeniu — najlepiej w opisie ogłoszenia.",
+                    )
+                }
+            }
             VerificationSection(listing = current.listing, onVerify = viewModel::verify)
             ActionsSection(
                 listing = current.listing,
@@ -198,6 +205,7 @@ fun ListingDetailScreen(
     if (confirmPublish) {
         PublishDialog(
             onJarmark = viewModel.jarmarkConfigured,
+            withdrawalUntil = withdrawalUntil,
             onConfirm = {
                 confirmPublish = false
                 viewModel.publish()
@@ -224,7 +232,6 @@ fun ListingDetailScreen(
     }
 }
 
-/** Nagłówek ogłoszenia z ceną, statusem oraz danymi zwierzęcia. */
 @Composable
 private fun OfferHeader(listing: Listing, animal: Animal?) {
     Card(
@@ -307,7 +314,7 @@ private fun StatusChip(status: ListingStatus) {
     )
 }
 
-/** Sekcja weryfikacji w IRZplus (wymaganie F14): odznaka, przyczyna jej braku i ponowne sprawdzenie. */
+/** Sekcja weryfikacji w IRZplus: odznaka, przyczyna jej braku i ponowne sprawdzenie. */
 @Composable
 private fun VerificationSection(listing: Listing, onVerify: () -> Unit) {
     SectionCard(
@@ -486,10 +493,10 @@ private fun PublishStep(
     }
 }
 
-/** Okno potwierdzenia publikacji ogłoszenia (wymaganie F12). */
 @Composable
 private fun PublishDialog(
     onJarmark: Boolean,
+    withdrawalUntil: LocalDate?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -513,6 +520,14 @@ private fun PublishDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                withdrawalUntil?.let { until ->
+                    Text(
+                        text = "${WithdrawalText.until(until)} — upewnij się, że opis informuje " +
+                            "kupującego o leczeniu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {

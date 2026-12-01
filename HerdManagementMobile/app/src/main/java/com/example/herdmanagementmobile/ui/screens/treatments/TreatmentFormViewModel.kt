@@ -3,9 +3,12 @@ package com.example.herdmanagementmobile.ui.screens.treatments
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.herdmanagementmobile.data.repository.AnimalRepository
 import com.example.herdmanagementmobile.data.repository.TreatmentRepository
+import com.example.herdmanagementmobile.domain.model.Animal
 import com.example.herdmanagementmobile.domain.model.Treatment
 import com.example.herdmanagementmobile.ui.navigation.Route
+import com.example.herdmanagementmobile.ui.navigation.parseAnimalIds
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,16 +37,40 @@ data class TreatmentFormState(
         get() = withdrawalUntil?.let { ChronoUnit.DAYS.between(treatmentDate, it) }
 }
 
+/**
+ * Formularz leczenia jednej sztuki albo — z obchodu — całej grupy (np. szczepienie).
+ * W trybie grupowym ten sam wpis trafia do dokumentacji leczenia każdej sztuki.
+ */
 @HiltViewModel
 class TreatmentFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val treatmentRepository: TreatmentRepository,
+    animalRepository: AnimalRepository,
 ) : ViewModel() {
 
-    private val animalId: Long = savedStateHandle.get<Long>(Route.TreatmentForm.ARG_ANIMAL) ?: -1L
+    /** Tryb grupowy: trasa obchodu przekazuje listę identyfikatorów zamiast jednego. */
+    val isGroup: Boolean = savedStateHandle.contains(Route.GroupTreatment.ARG_IDS)
+
+    private val animalIds: List<Long> = if (isGroup) {
+        parseAnimalIds(savedStateHandle.get<String>(Route.GroupTreatment.ARG_IDS))
+    } else {
+        listOfNotNull(savedStateHandle.get<Long>(Route.TreatmentForm.ARG_ANIMAL)?.takeIf { it > 0 })
+    }
 
     private val _state = MutableStateFlow(TreatmentFormState())
     val state: StateFlow<TreatmentFormState> = _state.asStateFlow()
+
+    private val _members = MutableStateFlow<List<Animal>>(emptyList())
+
+    val members: StateFlow<List<Animal>> = _members.asStateFlow()
+
+    init {
+        if (isGroup) {
+            viewModelScope.launch {
+                _members.value = animalIds.mapNotNull { animalRepository.getById(it) }
+            }
+        }
+    }
 
     fun onDrugChange(value: String) = _state.update { it.copy(drug = value, drugError = null) }
     fun onDoseChange(value: String) = _state.update { it.copy(dose = value) }
@@ -54,8 +81,9 @@ class TreatmentFormViewModel @Inject constructor(
         _state.update { it.copy(withdrawalUntil = value, withdrawalError = null) }
     fun onNotesChange(value: String) = _state.update { it.copy(notes = value) }
 
-    fun save(onSuccess: () -> Unit) {
-        if (animalId <= 0) return
+    /** Zapisuje leczenie; [onSuccess] dostaje liczbę sztuk, dla których je zapisano. */
+    fun save(onSuccess: (count: Int) -> Unit) {
+        if (animalIds.isEmpty()) return
         val s = _state.value
         if (s.drug.isBlank()) {
             _state.update { it.copy(drugError = "Podaj nazwę leku") }
@@ -75,9 +103,10 @@ class TreatmentFormViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, saveError = null) }
             try {
-                treatmentRepository.add(
+                val count = treatmentRepository.addForGroup(
+                    animalIds,
                     Treatment(
-                        animalId = animalId,
+                        animalId = animalIds.first(),
                         drug = s.drug.trim(),
                         dose = s.dose.ifBlank { null },
                         vet = s.vet.ifBlank { null },
@@ -86,7 +115,7 @@ class TreatmentFormViewModel @Inject constructor(
                         notes = s.notes.ifBlank { null },
                     ),
                 )
-                onSuccess()
+                onSuccess(count)
             } catch (e: Exception) {
                 _state.update { it.copy(saveError = e.message ?: "Błąd zapisu", isSaving = false) }
             }

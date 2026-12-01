@@ -1,4 +1,4 @@
-"""Weryfikacja ogłoszenia w rejestrze IRZplus (wymaganie F14).
+"""Weryfikacja ogłoszenia w rejestrze IRZplus.
 
 Odznaka „dane potwierdzone w IRZplus” oznacza, że numer kolczyka istnieje w rejestrze,
 zwierzę nie zostało w nim rozliczone (ubycie lub padnięcie), a dane ogłoszenia są

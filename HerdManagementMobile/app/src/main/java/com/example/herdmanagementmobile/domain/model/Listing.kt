@@ -2,10 +2,7 @@ package com.example.herdmanagementmobile.domain.model
 
 import java.time.LocalDateTime
 
-/**
- * Status ogłoszenia sprzedażowego. Rozdzielenie [DRAFT] i [PUBLISHED] realizuje
- * wymaganie F12 — publikacja wymaga odrębnej decyzji użytkownika.
- */
+/** Status ogłoszenia; przejście z [DRAFT] do [PUBLISHED] wymaga jawnej decyzji użytkownika. */
 enum class ListingStatus { DRAFT, PUBLISHED, SOLD, WITHDRAWN }
 
 /**
@@ -20,13 +17,12 @@ data class Listing(
     val photoUri: String? = null,
     val status: ListingStatus = ListingStatus.DRAFT,
     val publishedAt: LocalDateTime? = null,
-    /** Odznaka „dane potwierdzone w IRZplus” (wymaganie F14). */
+    /** Odznaka „dane potwierdzone w IRZplus”. */
     val irzVerified: Boolean = false,
     val irzVerifiedAt: LocalDateTime? = null,
     /** Przyczyna braku odznaki weryfikacji, prezentowana użytkownikowi. */
     val irzMessage: String? = null,
     val createdAt: LocalDateTime = LocalDateTime.now(),
-    /** Tytuł ogłoszenia w portalu jarmark.pl. */
     val title: String? = null,
     /** Kierunek użytkowania zwierzęcia, np. „mleczne” (wymagany przez jarmark.pl). */
     val purpose: String? = null,
@@ -35,9 +31,7 @@ data class Listing(
     val weightKg: Double? = null,
     val jarmark: JarmarkPublication = JarmarkPublication(),
 ) {
-    val isEditable: Boolean get() = status != ListingStatus.SOLD
-    val acceptsInquiries: Boolean get() = status == ListingStatus.PUBLISHED
-}
+    val isEditable: Boolean get() = status != ListingStatus.SOLD}
 
 /**
  * Stan ogłoszenia w portalu jarmark.pl.
@@ -64,7 +58,6 @@ data class JarmarkPublication(
     val existsRemotely: Boolean get() = listingId != null && status != JarmarkStatus.REMOVED
 }
 
-/** Wartości [JarmarkPublication.status]. */
 object JarmarkStatus {
     const val SENDING = "SENDING"
     const val REMOVING = "REMOVING"
@@ -86,7 +79,7 @@ data class Inquiry(
     val createdAt: LocalDateTime = LocalDateTime.now(),
 )
 
-/** Dane karty zwierzęcia służące do wstępnego wypełnienia formularza ogłoszenia (wymaganie F13). */
+/** Dane karty zwierzęcia służące do wstępnego wypełnienia formularza ogłoszenia. */
 data class ListingDraft(
     val animalId: Long,
     val earTag: String,

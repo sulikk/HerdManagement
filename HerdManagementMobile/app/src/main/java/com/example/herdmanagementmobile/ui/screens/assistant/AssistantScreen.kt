@@ -3,8 +3,8 @@ package com.example.herdmanagementmobile.ui.screens.assistant
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,8 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Psychology
@@ -155,7 +155,6 @@ fun AssistantScreen(
     }
 }
 
-/** Przykładowe pytania wyświetlane na początku rozmowy. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Suggestions(enabled: Boolean, onPick: (String) -> Unit) {
@@ -178,7 +177,6 @@ private fun Suggestions(enabled: Boolean, onPick: (String) -> Unit) {
     }
 }
 
-/** Wskaźnik oczekiwania na odpowiedź modelu. */
 @Composable
 private fun TypingIndicator() {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +238,6 @@ private fun ChatBubble(entry: ChatEntry) {
     }
 }
 
-/** Wpis systemowy informujący o wyniku akcji asystenta. */
 @Composable
 private fun SystemNote(entry: ChatEntry) {
     val (icon, tint) = entry.tone.appearance()
@@ -319,7 +316,6 @@ private fun InputBar(
     }
 }
 
-/** Okno dialogowe zatwierdzenia akcji zaproponowanej przez asystenta. */
 @Composable
 private fun ConfirmActionDialog(
     action: AssistantAction,
