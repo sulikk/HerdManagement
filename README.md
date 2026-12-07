@@ -181,4 +181,4 @@ Rejestr symulatora jest przechowywany w pamięci i czyści się przy restarcie s
 
 ## Autor
 
-**sulikk** — projekt i implementacja.
+**Bartosz Sulecki** — projekt i implementacja.
