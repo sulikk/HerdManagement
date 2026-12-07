@@ -24,7 +24,7 @@ class RoundRulesTest {
 
     @Test
     fun `nieznany kolczyk jest pomijany w akcjach`() {
-        val entry = RoundRules.entryFor("PL005338887538", null, emptyList(), emptyList(), today)
+        val entry = RoundRules.entryFor("PL007214965835", null, emptyList(), emptyList(), today)
         assertEquals(RoundStatus.UNKNOWN, entry.status)
         assertFalse(entry.actionable)
     }

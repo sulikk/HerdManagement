@@ -31,7 +31,7 @@ class AnimalSearchTest {
 
     private val krasula = animal(1, "PL004512378901", "Krasula", "Holsztyńsko-fryzyjska", LocalDate.of(2021, 3, 14))
     private val latka = animal(2, "PL004512378904", "Łatka", "Holsztyńsko-fryzyjska", LocalDate.of(2023, 1, 5))
-    private val mruga = animal(3, "PL005338887538", "Mruga", "Simentalska", LocalDate.of(2024, 6, 30))
+    private val mruga = animal(3, "PL007214965835", "Mruga", "Simentalska", LocalDate.of(2024, 6, 30))
     private val bezDanych = animal(4, "PL009999999999")
 
     private val stado = listOf(krasula, latka, mruga, bezDanych)
@@ -45,7 +45,7 @@ class AnimalSearchTest {
 
     @Test
     fun `fragment kolczyka wystarczy do znalezienia sztuki`() {
-        val result = stado.searchAndSort("533888", AnimalSort())
+        val result = stado.searchAndSort("214965", AnimalSort())
         assertEquals(listOf(3L), ids(result))
     }
 

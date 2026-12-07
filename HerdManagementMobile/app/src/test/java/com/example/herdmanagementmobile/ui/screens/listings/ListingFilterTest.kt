@@ -46,7 +46,7 @@ class ListingFilterTest {
         breed = "Simentalska", createdAt = LocalDateTime.of(2026, 9, 5, 10, 0),
     )
     private val grom = listing(
-        3, "PL005338887538", 9100.0, verified = true, name = "Grom",
+        3, "PL007214965835", 9100.0, verified = true, name = "Grom",
         breed = "Limousine", createdAt = LocalDateTime.of(2026, 9, 3, 10, 0),
     )
 
@@ -76,7 +76,7 @@ class ListingFilterTest {
 
     @Test
     fun `fragment kolczyka wystarczy`() {
-        assertEquals(listOf(3L), ids(all.applyFilter(ListingFilter(query = "533888"))))
+        assertEquals(listOf(3L), ids(all.applyFilter(ListingFilter(query = "214965"))))
     }
 
     @Test
